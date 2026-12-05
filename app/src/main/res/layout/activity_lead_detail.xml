@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F4F6FA"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:layout_marginBottom="12dp">
+            <Button
+                android:id="@+id/btnBackDetail"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:text="Back"
+                android:textColor="#FFFFFF"
+                android:backgroundTint="#111834" />
+            <TextView
+                android:id="@+id/tvDetailClientName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Client Name"
+                android:textColor="#111834"
+                android:textStyle="bold"
+                android:textSize="18sp"
+                android:paddingHorizontal="12dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_white"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:id="@+id/tvDetailSubInfo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="+91 98•••••123 • Project"
+                android:textColor="#475569"
+                android:textSize="13sp"
+                android:layout_marginBottom="12dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+                <Button
+                    android:id="@+id/btnDetailCallNow"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:text="Call Client"
+                    android:textColor="#111834"
+                    android:textStyle="bold"
+                    android:backgroundTint="#F5B841"
+                    android:layout_marginEnd="6dp" />
+                <Button
+                    android:id="@+id/btnDetailWhatsApp"
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:text="WhatsApp"
+                    android:textColor="#FFFFFF"
+                    android:textStyle="bold"
+                    android:backgroundTint="#00A884"
+                    android:layout_marginStart="6dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_white"
+            android:orientation="vertical"
+            android:padding="16dp"
+            android:layout_marginBottom="12dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Update Lead Status &amp; Follow-up"
+                android:textColor="#111834"
+                android:textStyle="bold"
+                android:textSize="14sp"
+                android:layout_marginBottom="10dp" />
+
+            <Spinner
+                android:id="@+id/spLeadStatus"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginBottom="10dp" />
+
+            <Spinner
+                android:id="@+id/spLeadPriority"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginBottom="10dp" />
+
+            <Spinner
+                android:id="@+id/spHandoverExec"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginBottom="10dp" />
+
+            <EditText
+                android:id="@+id/etFollowupDate"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pill_white"
+                android:hint="Follow-up Date (YYYY-MM-DD)"
+                android:paddingHorizontal="14dp"
+                android:textSize="13sp"
+                android:layout_marginBottom="10dp" />
+
+            <EditText
+                android:id="@+id/etDetailRemark"
+                android:layout_width="match_parent"
+                android:layout_height="68dp"
+                android:background="@drawable/bg_card_white"
+                android:hint="Write call notes / client feedback..."
+                android:padding="12dp"
+                android:textSize="13sp"
+                android:layout_marginBottom="12dp" />
+
+            <Button
+                android:id="@+id/btnSaveLeadUpdate"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="Save &amp; Sync to CRM"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:backgroundTint="#111834" />
+        </LinearLayout>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Previous Call Remarks History"
+            android:textColor="#111834"
+            android:textStyle="bold"
+            android:textSize="14sp"
+            android:layout_marginBottom="8dp" />
+
+        <LinearLayout
+            android:id="@+id/layoutRemarksHistory"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </LinearLayout>
+</ScrollView>

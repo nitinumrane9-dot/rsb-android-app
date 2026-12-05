@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.RSBTeleCRM" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">#111834</item>
+        <item name="colorPrimaryVariant">#0B1126</item>
+        <item name="colorSecondary">#F5B841</item>
+        <item name="android:statusBarColor">#111834</item>
+    </style>
+
+    <style name="Theme.RSBTeleCRM.Dark" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="colorPrimary">#0B1126</item>
+        <item name="colorSecondary">#F5B841</item>
+        <item name="android:statusBarColor">#0B1126</item>
+    </style>
+</resources>
