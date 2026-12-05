@@ -83,7 +83,7 @@ class WhatsAppChatActivity : AppCompatActivity() {
             "${c.optString("client_name")} (${c.optString("masked_phone")})\n${c.optString("last_msg")}"
         }
         AlertDialog.Builder(this)
-            .setTitle("💬 My WhatsApp Chats")
+            .setTitle("My WhatsApp Chats")
             .setItems(labels) { _, which ->
                 val chosen = contactsArr.getJSONObject(which)
                 leadId = chosen.optInt("id", leadId)
@@ -170,9 +170,9 @@ class WhatsAppChatActivity : AppCompatActivity() {
 
                     if (mediaUrl.startsWith("http")) {
                         val iv = ImageView(this).apply {
-                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 460).apply {
-                                setMargins(0, 10, 0, 10)
-                            }
+                            val ilp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 440)
+                            ilp.setMargins(0, 10, 0, 10)
+                            layoutParams = ilp
                             scaleType = ImageView.ScaleType.CENTER_CROP
                             setOnClickListener {
                                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(mediaUrl)))

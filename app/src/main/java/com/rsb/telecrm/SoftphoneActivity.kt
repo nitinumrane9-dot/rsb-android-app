@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.telecom.TelecomManager
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -43,7 +42,7 @@ class SoftphoneActivity : AppCompatActivity() {
             callLogId = res.optInt("call_log_id", 0)
             requestUuid = res.optString("request_uuid", "")
             runOnUiThread {
-                tvStatus.text = "● Ringing..."
+                tvStatus.text = "Ringing..."
             }
         }
 
@@ -54,7 +53,7 @@ class SoftphoneActivity : AppCompatActivity() {
                     val mm = connectedSec / 60
                     val ss = connectedSec % 60
                     tvStatus.setTextColor(0xFF34D399.toInt())
-                    tvStatus.text = String.format("● Connected • %02d:%02d", mm, ss)
+                    tvStatus.text = String.format("Connected • %02d:%02d", mm, ss)
                 } else {
                     thread {
                         val stRes = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=call_status&call_log_id=$callLogId&request_uuid=$requestUuid&_t=${System.currentTimeMillis()}")
@@ -78,12 +77,6 @@ class SoftphoneActivity : AppCompatActivity() {
                 }
                 ApiClient.postJson(ApiClient.CRM_API, hBody)
             }
-            try {
-                val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-                    tm.endCall()
-                }
-            } catch (_: Exception) {}
             finish()
         }
     }

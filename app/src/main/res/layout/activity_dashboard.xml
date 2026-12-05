@@ -22,7 +22,6 @@
                 android:padding="16dp"
                 android:paddingBottom="96dp">
 
-                <!-- Top Bar -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -83,14 +82,12 @@
                         android:backgroundTint="#1E293B" />
                 </LinearLayout>
 
-                <!-- PRESALES HOME SECTION -->
                 <LinearLayout
                     android:id="@+id/sectionPresalesHome"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
-                    <!-- Activity Summary Card -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -103,7 +100,7 @@
                             android:id="@+id/tvTodayDate"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Today's Tele-CRM Overview"
+                            android:text="Today Tele-CRM Overview"
                             android:textColor="#F5B841"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -179,7 +176,6 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- 4 SEPARATE HOME SECTIONS: Today's Hot Lead | Today's New Lead | Today's Call Done | Not Interested -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -198,7 +194,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="🔥 Today's Hot Lead"
+                                android:text="Todays Hot Lead"
                                 android:textColor="#9A3412"
                                 android:textStyle="bold"
                                 android:textSize="12sp" />
@@ -225,7 +221,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="✨ Today's New Lead"
+                                android:text="Todays New Lead"
                                 android:textColor="#3F6212"
                                 android:textStyle="bold"
                                 android:textSize="12sp" />
@@ -259,7 +255,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="✅ Today's Call Done"
+                                android:text="Todays Call Done"
                                 android:textColor="#065F46"
                                 android:textStyle="bold"
                                 android:textSize="12sp" />
@@ -286,7 +282,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="🚫 Not Interested"
+                                android:text="Not Interested"
                                 android:textColor="#1E3A8A"
                                 android:textStyle="bold"
                                 android:textSize="12sp" />
@@ -303,7 +299,6 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- ADMIN HOME & LIVE GPS RADAR SECTION -->
                 <LinearLayout
                     android:id="@+id/sectionAdminRadar"
                     android:layout_width="match_parent"
@@ -323,7 +318,7 @@
                             android:layout_width="0dp"
                             android:layout_height="44dp"
                             android:layout_weight="1"
-                            android:text="📋 Meta Form Routing"
+                            android:text="Meta Form Routing"
                             android:textColor="#111834"
                             android:textStyle="bold"
                             android:textSize="11sp"
@@ -335,7 +330,7 @@
                             android:layout_width="0dp"
                             android:layout_height="44dp"
                             android:layout_weight="1"
-                            android:text="👥 Team Chat &amp; Call"
+                            android:text="Team Chat &amp; Call"
                             android:textColor="#FFFFFF"
                             android:textStyle="bold"
                             android:textSize="11sp"
@@ -346,7 +341,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🎯 Live Employee GPS, Battery &amp; Network Radar"
+                        android:text="Live Employee GPS, Battery &amp; Network Radar"
                         android:textColor="#111834"
                         android:textStyle="bold"
                         android:textSize="14sp"
@@ -359,7 +354,6 @@
                         android:orientation="vertical" />
                 </LinearLayout>
 
-                <!-- SEARCH & LEAD LIST SECTION -->
                 <LinearLayout
                     android:id="@+id/sectionLeadsList"
                     android:layout_width="match_parent"
@@ -415,7 +409,6 @@
         </ScrollView>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-    <!-- Bottom 5-Item Floating Navigation Pill (Home | Leads | Call | Visits | WhatsApp) -->
     <LinearLayout
         android:id="@+id/floatingNavContainer"
         android:layout_width="match_parent"
@@ -437,14 +430,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🏠"
-                android:textSize="16sp" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="Home"
                 android:textColor="#F5B841"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -458,14 +446,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📋"
-                android:textSize="16sp" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="Leads"
                 android:textColor="#FFFFFF"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -479,14 +462,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="📞"
-                android:textSize="18sp" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="Call"
                 android:textColor="#34D399"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -500,14 +478,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🗓️"
-                android:textSize="16sp" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="Visits"
                 android:textColor="#FFFFFF"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
@@ -521,14 +494,9 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="💬"
-                android:textSize="16sp" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
                 android:text="WhatsApp"
                 android:textColor="#25D366"
-                android:textSize="10sp"
+                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>

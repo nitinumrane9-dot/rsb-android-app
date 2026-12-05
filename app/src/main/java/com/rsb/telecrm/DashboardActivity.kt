@@ -2,6 +2,9 @@ package com.rsb.telecrm
 
 import android.Manifest
 import android.app.AlertDialog
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -9,18 +12,22 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.location.Location
 import android.location.LocationManager
+import android.media.RingtoneManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
@@ -58,9 +65,18 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var layoutAdminRadarRows: LinearLayout
     private lateinit var tvLeadsSectionTitle: TextView
 
+    private val liveHandler = Handler(Looper.getMainLooper())
+    private val liveSyncRunnable = object : Runnable {
+        override fun run() {
+            sendLiveTelemetryAndCheckAlerts()
+            liveHandler.postDelayed(this, 12000)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_dashboard)
+        createNotifChannels()
 
         val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
         empId = prefs.getInt("emp_id", 0)
@@ -107,25 +123,24 @@ class DashboardActivity : AppCompatActivity() {
             startActivity(Intent(this, TeamHubActivity::class.java))
         }
 
-        // Home 4 Separate Category Cards
         findViewById<View>(R.id.cardTodayHot).setOnClickListener {
             activeCategoryFilter = "HOT"
-            tvLeadsSectionTitle.text = "🔥 Today's Hot Leads"
+            tvLeadsSectionTitle.text = "Todays Hot Leads"
             renderLeadsList()
         }
         findViewById<View>(R.id.cardTodayNew).setOnClickListener {
             activeCategoryFilter = "NEW"
-            tvLeadsSectionTitle.text = "✨ Today's New Leads"
+            tvLeadsSectionTitle.text = "Todays New Leads"
             renderLeadsList()
         }
         findViewById<View>(R.id.cardTodayCallDone).setOnClickListener {
             activeCategoryFilter = "CALL_DONE"
-            tvLeadsSectionTitle.text = "✅ Today's Call Done"
+            tvLeadsSectionTitle.text = "Todays Call Done"
             renderLeadsList()
         }
         findViewById<View>(R.id.cardNotInterested).setOnClickListener {
             activeCategoryFilter = "NOT_INTERESTED"
-            tvLeadsSectionTitle.text = "🚫 Not Interested Leads"
+            tvLeadsSectionTitle.text = "Not Interested Leads"
             renderLeadsList()
         }
         findViewById<View>(R.id.btnShowAllLeadsFilter).setOnClickListener {
@@ -140,7 +155,6 @@ class DashboardActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        // Bottom 5-Item Navigation (Home | Leads | Call | Visits | WhatsApp)
         findViewById<LinearLayout>(R.id.navPreHome).setOnClickListener {
             findViewById<View>(R.id.sectionPresalesHome).visibility = View.VISIBLE
             if (isAdmin) findViewById<View>(R.id.sectionAdminRadar).visibility = View.VISIBLE
@@ -158,13 +172,13 @@ class DashboardActivity : AppCompatActivity() {
         findViewById<LinearLayout>(R.id.navPreVisits).setOnClickListener {
             findViewById<View>(R.id.sectionPresalesHome).visibility = View.GONE
             activeCategoryFilter = "VISITS"
-            tvLeadsSectionTitle.text = "🗓️ Scheduled Site Visits"
+            tvLeadsSectionTitle.text = "Scheduled Site Visits"
             renderLeadsList()
         }
         findViewById<LinearLayout>(R.id.navPreWhatsApp).setOnClickListener {
             val opts = arrayOf(
-                "💬 Client WhatsApp Chats (My Leads)",
-                "👥 Team Group & Colleague Chat / Call"
+                "Client WhatsApp Chats (My Leads)",
+                "Team Group & Colleague Chat / Call"
             )
             AlertDialog.Builder(this)
                 .setTitle("RSB Messaging & Team Hub")
@@ -182,17 +196,24 @@ class DashboardActivity : AppCompatActivity() {
                 .show()
         }
 
-        requestLocationAndPing()
+        requestPermissionsIfNeeded()
         loadDashboardData()
+        liveHandler.post(liveSyncRunnable)
     }
 
-    override fun onResume() {
-        super.onResume()
-        sendLiveTelemetryPing()
-        loadDashboardData()
+    override fun onDestroy() {
+        liveHandler.removeCallbacks(liveSyncRunnable)
+        super.onDestroy()
     }
 
-    private fun requestLocationAndPing() {
+    private fun createNotifChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.createNotificationChannel(NotificationChannel("rsb_alerts", "RSB Live Alerts", NotificationManager.IMPORTANCE_HIGH))
+        }
+    }
+
+    private fun requestPermissionsIfNeeded() {
         val perms = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -204,19 +225,10 @@ class DashboardActivity : AppCompatActivity() {
         if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 901)
         }
-        try {
-            val svcIntent = Intent(this, RsbLiveSyncService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(svcIntent)
-            } else {
-                startService(svcIntent)
-            }
-        } catch (_: Exception) {}
-        sendLiveTelemetryPing()
     }
 
-    private fun sendLiveTelemetryPing() {
-        if (empId <= 0) return
+    private fun sendLiveTelemetryAndCheckAlerts() {
+        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
         thread {
             try {
                 val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
@@ -246,19 +258,101 @@ class DashboardActivity : AppCompatActivity() {
                         ?: lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER)
                 }
 
-                val body = JSONObject().apply {
-                    put("action", "native_mobile_api")
-                    put("sub", "ping")
-                    put("emp_id", empId)
-                    put("battery_pct", batPct)
-                    put("network_status", netStr)
-                    put("gps_enabled", if (gpsOn) 1 else 0)
-                    if (bestLoc != null) {
-                        put("lat", bestLoc.latitude)
-                        put("lng", bestLoc.longitude)
+                if (empId > 0) {
+                    val body = JSONObject().apply {
+                        put("action", "native_mobile_api")
+                        put("sub", "ping")
+                        put("emp_id", empId)
+                        put("battery_pct", batPct)
+                        put("network_status", netStr)
+                        put("gps_enabled", if (gpsOn) 1 else 0)
+                        if (bestLoc != null) {
+                            put("lat", bestLoc.latitude)
+                            put("lng", bestLoc.longitude)
+                        }
+                    }
+                    ApiClient.postJson(ApiClient.CRM_API, body)
+                }
+
+                val alertRes = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=check_alerts&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+                val leadObj = alertRes.optJSONObject("latest_lead")
+                if (leadObj != null) {
+                    val lid = leadObj.optInt("id", 0)
+                    val lastSeenLead = prefs.getInt("last_alert_lead_id", 0)
+                    if (lid > 0 && lastSeenLead > 0 && lid > lastSeenLead) {
+                        prefs.edit().putInt("last_alert_lead_id", lid).apply()
+                        val pi = PendingIntent.getActivity(this, lid, Intent(this, DashboardActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                        val n = NotificationCompat.Builder(this, "rsb_alerts")
+                            .setSmallIcon(R.drawable.ic_rsb_launcher)
+                            .setContentTitle("New Lead: ${leadObj.optString("client_name")}")
+                            .setContentText("${leadObj.optString("project_name")} • ${leadObj.optString("lead_source")}")
+                            .setPriority(NotificationCompat.PRIORITY_MAX)
+                            .setAutoCancel(true)
+                            .setContentIntent(pi)
+                            .build()
+                        nm.notify(2000 + lid, n)
+                        try {
+                            val rTone = RingtoneManager.getRingtone(applicationContext, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                            rTone?.play()
+                            liveHandler.postDelayed({ try { rTone?.stop() } catch (_: Exception) {} }, 5000)
+                        } catch (_: Exception) {}
+                        runOnUiThread { loadDashboardData() }
+                    } else if (lid > 0 && lastSeenLead == 0) {
+                        prefs.edit().putInt("last_alert_lead_id", lid).apply()
                     }
                 }
-                ApiClient.postJson(ApiClient.CRM_API, body)
+
+                val waObj = alertRes.optJSONObject("latest_wa")
+                if (waObj != null) {
+                    val wid = waObj.optInt("id", 0)
+                    val lastWa = prefs.getInt("last_alert_wa_id", 0)
+                    if (wid > 0 && lastWa > 0 && wid > lastWa) {
+                        prefs.edit().putInt("last_alert_wa_id", wid).apply()
+                        val chatIt = Intent(this, WhatsAppChatActivity::class.java).apply {
+                            putExtra("lead_id", waObj.optInt("lead_id", 0))
+                            putExtra("client_name", waObj.optString("client_name", "Client"))
+                        }
+                        val pi = PendingIntent.getActivity(this, 5000 + wid, chatIt, PendingIntent.FLAG_IMMUTABLE)
+                        val n = NotificationCompat.Builder(this, "rsb_alerts")
+                            .setSmallIcon(R.drawable.ic_rsb_launcher)
+                            .setContentTitle("WhatsApp from ${waObj.optString("client_name")}")
+                            .setContentText(waObj.optString("message_text"))
+                            .setPriority(NotificationCompat.PRIORITY_HIGH)
+                            .setAutoCancel(true)
+                            .setContentIntent(pi)
+                            .build()
+                        nm.notify(5000 + wid, n)
+                    } else if (wid > 0 && lastWa == 0) {
+                        prefs.edit().putInt("last_alert_wa_id", wid).apply()
+                    }
+                }
+
+                val tmObj = alertRes.optJSONObject("latest_team")
+                if (tmObj != null) {
+                    val tid = tmObj.optInt("id", 0)
+                    val senderId = tmObj.optInt("sender_id", 0)
+                    val recId = tmObj.optInt("receiver_id", 0)
+                    val grpId = tmObj.optInt("group_id", 0)
+                    val lastTm = prefs.getInt("last_alert_team_id", 0)
+                    val relevant = (senderId != empId) && (grpId > 0 || recId == empId || (recId == 0 && isAdmin))
+                    if (tid > 0 && lastTm > 0 && tid > lastTm && relevant) {
+                        prefs.edit().putInt("last_alert_team_id", tid).apply()
+                        val pi = PendingIntent.getActivity(this, 7000 + tid, Intent(this, TeamHubActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+                        val n = NotificationCompat.Builder(this, "rsb_alerts")
+                            .setSmallIcon(R.drawable.ic_rsb_launcher)
+                            .setContentTitle(tmObj.optString("sender_name"))
+                            .setContentText(tmObj.optString("message_text"))
+                            .setPriority(NotificationCompat.PRIORITY_HIGH)
+                            .setAutoCancel(true)
+                            .setContentIntent(pi)
+                            .build()
+                        nm.notify(7000 + tid, n)
+                    } else if (tid > 0 && lastTm == 0) {
+                        prefs.edit().putInt("last_alert_team_id", tid).apply()
+                    }
+                }
             } catch (_: Exception) {}
         }
     }
@@ -335,14 +429,14 @@ class DashboardActivity : AppCompatActivity() {
             }
 
             val topTv = TextView(this).apply {
-                text = "${if (isOn) "🟢" else "🔴"} ${e.optString("emp_name")} (${e.optString("emp_role")}) • ${e.optInt("lead_count")} Leads"
+                text = "${if (isOn) "[ONLINE]" else "[OFFLINE]"} ${e.optString("emp_name")} (${e.optString("emp_role")}) • ${e.optInt("lead_count")} Leads"
                 setTextColor(0xFF111834.toInt())
                 textSize = 14f
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
             val subTv = TextView(this).apply {
-                val batStr = if (bat >= 0) "🔋 $bat%" else "🔋 --"
-                text = "${if (gpsOn) "🎯 GPS: ON" else "⚠️ GPS: OFF"} • 📶 $net • $batStr • 📍 $zone (Seen: $seen)"
+                val batStr = if (bat >= 0) "Battery: $bat%" else "Battery: --"
+                text = "${if (gpsOn) "GPS: ON" else "GPS: OFF"} • Net: $net • $batStr • $zone (Seen: $seen)"
                 setTextColor(if (isOn) 0xFF065F46.toInt() else 0xFF991B1B.toInt())
                 textSize = 11f
             }
@@ -408,7 +502,7 @@ class DashboardActivity : AppCompatActivity() {
 
             if (ld.lastRemark.isNotEmpty()) {
                 val remTv = TextView(this).apply {
-                    text = "📝 ${ld.lastRemark}"
+                    text = "Note: ${ld.lastRemark}"
                     setTextColor(0xFF64748B.toInt())
                     textSize = 11f
                 }
@@ -420,7 +514,7 @@ class DashboardActivity : AppCompatActivity() {
                 setPadding(0, 14, 0, 0)
             }
             val btnCall = Button(this).apply {
-                text = "📞 Call"
+                text = "Call"
                 textSize = 11f
                 setTextColor(0xFF111834.toInt())
                 setBackgroundColor(0xFFF5B841.toInt())
@@ -436,7 +530,7 @@ class DashboardActivity : AppCompatActivity() {
                 }
             }
             val btnWa = Button(this).apply {
-                text = "💬 WhatsApp"
+                text = "WhatsApp"
                 textSize = 11f
                 setTextColor(0xFFFFFFFF.toInt())
                 setBackgroundColor(0xFF00A884.toInt())
@@ -485,14 +579,14 @@ class DashboardActivity : AppCompatActivity() {
                     val c = arr.getJSONObject(idx)
                     val mode = c.optString("call_mode", "OUTGOING_CALL")
                     val arrow = when {
-                        mode.contains("INCOMING") -> "↙ Incoming"
-                        c.optString("call_status").contains("MISS") -> "✕ Missed"
-                        else -> "↗ Outgoing"
+                        mode.contains("INCOMING") -> "[Incoming]"
+                        c.optString("call_status").contains("MISS") -> "[Missed]"
+                        else -> "[Outgoing]"
                     }
-                    "$arrow • ${c.optString("client_name")} (${c.optString("masked_client_hash")})\n⏱ ${c.optString("duration_fmt")} • ${c.optString("time_ist")} — Tap to Call Back"
+                    "$arrow ${c.optString("client_name")} (${c.optString("masked_client_hash")})\nDuration: ${c.optString("duration_fmt")} • ${c.optString("time_ist")}"
                 }
                 AlertDialog.Builder(this)
-                    .setTitle("📞 Mobile Call History")
+                    .setTitle("Mobile Call History")
                     .setItems(rows) { _, which ->
                         val chosen = arr.getJSONObject(which)
                         val it = Intent(this, SoftphoneActivity::class.java)

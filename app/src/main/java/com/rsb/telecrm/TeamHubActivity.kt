@@ -98,7 +98,7 @@ class TeamHubActivity : AppCompatActivity() {
 
         for (i in 0 until groupsArr.length()) {
             val g = groupsArr.getJSONObject(i)
-            items.add("👥 Group: ${g.optString("group_name")}")
+            items.add("Group: ${g.optString("group_name")}")
             types.add("GROUP")
             ids.add(g.optInt("id", 1))
             phones.add("")
@@ -107,7 +107,7 @@ class TeamHubActivity : AppCompatActivity() {
             val p = peersArr.getJSONObject(i)
             val pid = p.optInt("id", 0)
             if (pid == empId) continue
-            items.add("👤 ${p.optString("emp_name")} (${p.optString("emp_role")})")
+            items.add("Staff: ${p.optString("emp_name")} (${p.optString("emp_role")})")
             types.add("PEER")
             ids.add(pid)
             phones.add(p.optString("emp_phone", ""))
@@ -125,14 +125,14 @@ class TeamHubActivity : AppCompatActivity() {
                     activeGroupId = ids[which]
                     activePeerId = 0
                     activePeerPhone = ""
-                    tvTitle.text = items[which].removePrefix("👥 Group: ")
+                    tvTitle.text = items[which].removePrefix("Group: ")
                     tvSub.text = "All Employees Group Chat"
                     btnCallColleague.visibility = View.GONE
                 } else {
                     activeGroupId = 0
                     activePeerId = ids[which]
                     activePeerPhone = phones[which]
-                    tvTitle.text = items[which].removePrefix("👤 ")
+                    tvTitle.text = items[which].removePrefix("Staff: ")
                     tvSub.text = "Direct 1-on-1 Chat & Call"
                     btnCallColleague.visibility = View.VISIBLE
                 }

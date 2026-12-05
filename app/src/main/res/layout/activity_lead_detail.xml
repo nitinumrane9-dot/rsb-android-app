@@ -21,7 +21,7 @@
                 android:id="@+id/btnBackDetail"
                 android:layout_width="44dp"
                 android:layout_height="44dp"
-                android:text="‹"
+                android:text="Back"
                 android:textColor="#FFFFFF"
                 android:backgroundTint="#111834" />
             <TextView
@@ -62,7 +62,7 @@
                     android:layout_width="0dp"
                     android:layout_height="46dp"
                     android:layout_weight="1"
-                    android:text="📞 Call Client"
+                    android:text="Call Client"
                     android:textColor="#111834"
                     android:textStyle="bold"
                     android:backgroundTint="#F5B841"
@@ -72,7 +72,7 @@
                     android:layout_width="0dp"
                     android:layout_height="46dp"
                     android:layout_weight="1"
-                    android:text="💬 WhatsApp"
+                    android:text="WhatsApp"
                     android:textColor="#FFFFFF"
                     android:textStyle="bold"
                     android:backgroundTint="#00A884"
@@ -139,7 +139,7 @@
                 android:id="@+id/btnSaveLeadUpdate"
                 android:layout_width="match_parent"
                 android:layout_height="48dp"
-                android:text="💾 Save &amp; Sync to CRM"
+                android:text="Save &amp; Sync to CRM"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:backgroundTint="#111834" />

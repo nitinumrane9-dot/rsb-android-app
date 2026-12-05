@@ -11,7 +11,7 @@
         android:id="@+id/tvCallStatusPill"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="● Connecting..."
+        android:text="Connecting..."
         android:textColor="#F5B841"
         android:textStyle="bold"
         android:textSize="14sp"
@@ -40,7 +40,7 @@
         android:id="@+id/btnHangupCall"
         android:layout_width="180dp"
         android:layout_height="56dp"
-        android:text="📵 Hangup Call"
+        android:text="Hangup Call"
         android:textColor="#FFFFFF"
         android:textStyle="bold"
         android:backgroundTint="#DC2626" />

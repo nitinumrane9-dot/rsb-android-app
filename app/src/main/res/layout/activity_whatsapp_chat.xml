@@ -14,9 +14,10 @@
         android:orientation="horizontal">
         <Button
             android:id="@+id/btnBackWa"
-            android:layout_width="42dp"
+            android:layout_width="56dp"
             android:layout_height="42dp"
-            android:text="‹"
+            android:text="Back"
+            android:textSize="10sp"
             android:textColor="#FFFFFF"
             android:backgroundTint="#128C7E" />
         <LinearLayout

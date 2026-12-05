@@ -14,9 +14,10 @@
         android:orientation="horizontal">
         <Button
             android:id="@+id/btnBackTeamHub"
-            android:layout_width="42dp"
+            android:layout_width="56dp"
             android:layout_height="42dp"
-            android:text="‹"
+            android:text="Back"
+            android:textSize="10sp"
             android:textColor="#FFFFFF"
             android:backgroundTint="#1E293B" />
         <LinearLayout
@@ -29,7 +30,7 @@
                 android:id="@+id/tvTeamChatTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🏢 RSB All Staff Group"
+                android:text="RSB All Staff Group"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:textSize="14sp" />
@@ -45,7 +46,7 @@
             android:id="@+id/btnCallColleagueNow"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
-            android:text="📞 Call"
+            android:text="Call"
             android:textColor="#111834"
             android:textStyle="bold"
             android:visibility="gone"
@@ -55,7 +56,7 @@
             android:id="@+id/btnSelectGroupOrPeer"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
-            android:text="👥 Team"
+            android:text="Team"
             android:textColor="#FFFFFF"
             android:backgroundTint="#0F766E"
             android:layout_marginEnd="4dp" />
@@ -100,10 +101,10 @@
             android:textSize="13sp" />
         <Button
             android:id="@+id/btnSendTeamMsg"
-            android:layout_width="54dp"
+            android:layout_width="64dp"
             android:layout_height="46dp"
             android:layout_marginStart="8dp"
-            android:text="➤"
+            android:text="Send"
             android:textColor="#FFFFFF"
             android:backgroundTint="#00A884" />
     </LinearLayout>
