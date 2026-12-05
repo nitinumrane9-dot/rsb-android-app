@@ -52,7 +52,13 @@ data class EmpItem(
     val name: String,
     val role: String,
     val leadCount: Int,
-    val did: String
+    val did: String,
+    val batteryPct: Int,
+    val networkStatus: String,
+    val gpsEnabled: Boolean,
+    val isOnline: Boolean,
+    val lastSeen: String,
+    val locationZone: String
 )
 
 class DashboardActivity : AppCompatActivity() {
@@ -179,6 +185,8 @@ class DashboardActivity : AppCompatActivity() {
 
         swipeRefresh.setOnRefreshListener { loadDashboardData() }
 
+        requestLocationPermissionAndSync()
+
         if (isAdmin) {
             navAdminBar.visibility = View.VISIBLE
             navPresalesBar.visibility = View.GONE
@@ -187,6 +195,88 @@ class DashboardActivity : AppCompatActivity() {
             navPresalesBar.visibility = View.VISIBLE
             navAdminBar.visibility = View.GONE
             showPresalesTab(0)
+        }
+    }
+
+    private val telemetryHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val telemetryRunnable = object : Runnable {
+        override fun run() {
+            pushDeviceTelemetry()
+            telemetryHandler.postDelayed(this, 30000)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        loadDashboardData()
+        telemetryHandler.removeCallbacks(telemetryRunnable)
+        telemetryHandler.post(telemetryRunnable)
+    }
+
+    override fun onPause() {
+        telemetryHandler.removeCallbacks(telemetryRunnable)
+        super.onPause()
+    }
+
+    private fun requestLocationPermissionAndSync() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this,
+                arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION),
+                101
+            )
+        }
+    }
+
+    private fun pushDeviceTelemetry() {
+        if (empId <= 0) return
+        val bm = getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        val batPct = bm?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val netCaps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        val netStatus = when {
+            netCaps == null -> "Offline"
+            netCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            netCaps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data"
+            else -> "Online"
+        }
+
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+        val gpsOn = try {
+            (lm?.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER) == true) ||
+            (lm?.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER) == true)
+        } catch (_: Exception) { false }
+
+        var latVal: Double? = null
+        var lngVal: Double? = null
+        try {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                val loc = lm?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                    ?: lm?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                if (loc != null) {
+                    latVal = loc.latitude
+                    lngVal = loc.longitude
+                }
+            }
+        } catch (_: Exception) {}
+
+        thread {
+            val payload = JSONObject()
+                .put("action", "native_mobile_api")
+                .put("sub", "ping")
+                .put("emp_id", empId)
+                .put("battery_pct", batPct)
+                .put("network_status", netStatus)
+                .put("gps_enabled", if (gpsOn) 1 else 0)
+            if (latVal != null && lngVal != null) {
+                payload.put("lat", latVal).put("lng", lngVal)
+            }
+            ApiClient.postJson(ApiClient.CRM_API, payload)
         }
     }
 
@@ -580,11 +670,18 @@ class DashboardActivity : AppCompatActivity() {
                             name = eo.optString("emp_name"),
                             role = eo.optString("emp_role", "Presales"),
                             leadCount = eo.optInt("lead_count", 0),
-                            did = eo.optString("smartflo_did_number", "918065882811")
+                            did = eo.optString("smartflo_did_number", "918065882811"),
+                            batteryPct = eo.optInt("battery_pct", -1),
+                            networkStatus = eo.optString("network_status", "Offline"),
+                            gpsEnabled = eo.optInt("gps_enabled", 0) == 1,
+                            isOnline = eo.optBoolean("is_online", false),
+                            lastSeen = eo.optString("last_seen_ist", "—"),
+                            locationZone = eo.optString("location_zone", "Location pending")
                         ))
                     }
                 }
-                tvAdmStaff.text = "${employees.size}/${employees.size}"
+                val onlineCnt = employees.count { it.isOnline }
+                tvAdmStaff.text = "$onlineCnt/${employees.size}"
                 renderTeamAndGps()
 
                 // Leads
@@ -658,11 +755,11 @@ class DashboardActivity : AppCompatActivity() {
                 setPadding(32, 28, 32, 28)
             }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.bottomMargin = 16
-            layoutTeamRows.addView(row, lp)
-
+            val batTxt = if (emp.batteryPct >= 0) "🔋 ${emp.batteryPct}%" else "🔋 N/A"
+            val gpsTxt = if (emp.gpsEnabled) "🎯 GPS ON" else "⚠️ GPS OFF"
+            val netTxt = if (emp.isOnline) "📶 ${emp.networkStatus}" else "🔴 Offline"
             val gpsRow = TextView(this).apply {
-                text = "[$initials]  ${emp.name} (${emp.role})  •  In office • Online • DID ${emp.did.takeLast(4)}"
+                text = "[$initials]  ${emp.name} (${emp.role}) • ${emp.locationZone}\n$gpsTxt  •  $netTxt  •  $batTxt  •  Seen: ${emp.lastSeen}"
                 textSize = 12f
                 setTextColor(0xFF111834.toInt())
                 setBackgroundColor(0xFFFFFFFF.toInt())
