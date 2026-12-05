@@ -84,14 +84,24 @@ class DashboardActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.tvTopUserName).text = empName
         findViewById<TextView>(R.id.tvTopUserRole).text = "${prefs.getString("emp_role", "Presales")} • ${prefs.getString("virtual_line", "+91 8065882811")}"
+        val parts = empName.trim().split(" ")
+        val ini = if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else empName.take(2).uppercase()
+        findViewById<TextView>(R.id.tvEmpInitials).text = ini
 
         val photoUrl = prefs.getString("photo_url", "") ?: ""
         if (photoUrl.startsWith("http")) {
             val iv = findViewById<ImageView>(R.id.ivEmpAvatar)
+            val tvIni = findViewById<TextView>(R.id.tvEmpInitials)
             thread {
                 try {
                     val bmp = BitmapFactory.decodeStream(URL(photoUrl).openStream())
-                    if (bmp != null) runOnUiThread { iv.setImageBitmap(bmp) }
+                    if (bmp != null) {
+                        runOnUiThread {
+                            iv.setImageBitmap(bmp)
+                            iv.visibility = View.VISIBLE
+                            tvIni.visibility = View.GONE
+                        }
+                    }
                 } catch (_: Exception) {}
             }
         }
