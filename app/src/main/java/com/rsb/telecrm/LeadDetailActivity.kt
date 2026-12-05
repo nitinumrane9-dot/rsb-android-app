@@ -3,6 +3,7 @@ package com.rsb.telecrm
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
@@ -28,10 +29,15 @@ class LeadDetailActivity : AppCompatActivity() {
         val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
         val proj = intent.getStringExtra("project_name") ?: "Project"
 
+        findViewById<TextView>(R.id.tvDetailHeaderId).text = "Lead #$leadId"
         findViewById<TextView>(R.id.tvDetailClientName).text = cName
-        findViewById<TextView>(R.id.tvDetailSubInfo).text = "$mPhone • $proj"
+        findViewById<TextView>(R.id.tvDetailMaskedPhone).text = "$mPhone • Meta lead ads"
+        findViewById<TextView>(R.id.tvDetailSubInfo).text = "🏢 $proj • 2 BHK • 70 Lakh"
+        val parts = cName.trim().split(" ")
+        val ini = if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else cName.take(2).uppercase()
+        findViewById<TextView>(R.id.tvDetailInitials).text = ini
 
-        findViewById<Button>(R.id.btnBackDetail).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnBackDetail).setOnClickListener { finish() }
         findViewById<Button>(R.id.btnDetailCallNow).setOnClickListener {
             val it = Intent(this, SoftphoneActivity::class.java)
             it.putExtra("lead_id", leadId)
@@ -47,7 +53,7 @@ class LeadDetailActivity : AppCompatActivity() {
         }
 
         val spStatus = findViewById<Spinner>(R.id.spLeadStatus)
-        val statuses = arrayOf("New Lead", "Call Connected - Follow-up", "Ringing / Not Picked", "Site Visit Scheduled", "Site Visit Done", "Booked / Closed Won", "Not Interested")
+        val statuses = arrayOf("Call connected", "New Lead", "Ringing / Not Picked", "Site Visit Scheduled", "Site Visit Done", "Booked / Closed Won", "Not Interested")
         spStatus.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, statuses)
 
         val spPriority = findViewById<Spinner>(R.id.spLeadPriority)
@@ -55,7 +61,7 @@ class LeadDetailActivity : AppCompatActivity() {
         spPriority.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, prios)
 
         val spHandover = findViewById<Spinner>(R.id.spHandoverExec)
-        val execNames = mutableListOf("Keep Current Owner")
+        val execNames = mutableListOf("Keep with me")
         empIds.add(0)
         try {
             val eArr = JSONArray(intent.getStringExtra("employees_json") ?: "[]")
@@ -108,9 +114,13 @@ class LeadDetailActivity : AppCompatActivity() {
                     val r = arr.getJSONObject(i)
                     val tv = TextView(this).apply {
                         text = "• [${r.optString("lead_status")}] ${r.optString("remark_text")}\n   By ${r.optString("emp_name")} • ${r.optString("time_ist")}"
-                        setTextColor(0xFF334155.toInt())
+                        setTextColor(0xFF111834.toInt())
                         textSize = 12f
-                        setPadding(12, 12, 12, 12)
+                        setPadding(24, 20, 24, 20)
+                        setBackgroundResource(R.drawable.bg_card_white)
+                        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                        lp.setMargins(0, 0, 0, 12)
+                        layoutParams = lp
                     }
                     box.addView(tv)
                 }
