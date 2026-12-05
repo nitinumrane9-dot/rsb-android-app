@@ -3,24 +3,52 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center_horizontal"
-    android:background="#111834"
+    android:background="#0B1126"
     android:padding="22dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#1E294B"
         android:gravity="center_vertical"
-        android:padding="14dp"
-        android:layout_marginBottom="28dp">
+        android:orientation="horizontal">
         <TextView
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="@drawable/bg_pill_gold"
+            android:id="@+id/btnSoftphoneClose"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_circle_dark"
+            android:gravity="center"
+            android:text="⌄"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp" />
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🎧 Official Line"
+            android:textColor="#E2E8F0"
+            android:background="#1E293B"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp"
+            android:textSize="12sp" />
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+        <View android:layout_width="40dp" android:layout_height="40dp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#1E293B"
+        android:padding="12dp"
+        android:gravity="center_vertical"
+        android:layout_marginTop="16dp"
+        android:orientation="horizontal">
+        <TextView
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_circle_gold"
             android:gravity="center"
             android:text="🛡"
-            android:textSize="16sp" />
+            android:textSize="15sp" />
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -32,12 +60,12 @@
                 android:layout_height="wrap_content"
                 android:text="Customer sees virtual number"
                 android:textColor="#94A3B8"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
             <TextView
-                android:id="@+id/tvSoftphoneVirtualLine"
+                android:id="@+id/tvCallMaskedNumber"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="+91 8065882821"
+                android:text="+91 80658 •• 821"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:textSize="14sp" />
@@ -54,124 +82,84 @@
             android:textSize="11sp" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tvCallInitialCircle"
-        android:layout_width="116dp"
-        android:layout_height="116dp"
-        android:background="@drawable/bg_bento_peach"
-        android:gravity="center"
-        android:text="PR"
-        android:textColor="#7C2D12"
-        android:textStyle="bold"
-        android:textSize="34sp"
-        android:layout_marginBottom="18dp" />
-
-    <TextView
-        android:id="@+id/tvCallClientName"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Client Name"
-        android:textColor="#FFFFFF"
-        android:textStyle="bold"
-        android:textSize="26sp" />
-
-    <TextView
-        android:id="@+id/tvCallMaskedNumber"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="+91 98•••••123"
-        android:textColor="#CBD5E1"
-        android:textSize="14sp"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="14dp" />
-
-    <TextView
-        android:id="@+id/tvCallStatusPill"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="● Connecting..."
-        android:textColor="#34D399"
-        android:background="#064E3B"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="6dp"
-        android:textStyle="bold"
-        android:textSize="13sp"
-        android:layout_marginBottom="22dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="╻┃╽┃╿┃╽┃╻"
-        android:textColor="#F5B841"
-        android:textSize="24sp"
-        android:layout_marginBottom="28dp" />
+    <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:orientation="horizontal"
-        android:layout_marginBottom="32dp">
+        android:orientation="vertical">
         <TextView
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:background="@drawable/bg_circle_dark"
+            android:id="@+id/tvCallAvatarCircle"
+            android:layout_width="104dp"
+            android:layout_height="104dp"
+            android:background="@drawable/bg_bento_peach"
             android:gravity="center"
-            android:text="🔇"
-            android:textSize="18sp"
-            android:layout_marginHorizontal="10dp" />
+            android:text="PR"
+            android:textColor="#7C2D12"
+            android:textStyle="bold"
+            android:textSize="32sp"
+            android:layout_marginBottom="16dp" />
+
         <TextView
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:background="@drawable/bg_circle_white"
-            android:gravity="center"
-            android:text="🔊"
-            android:textSize="18sp"
-            android:layout_marginHorizontal="10dp" />
-        <TextView
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:background="@drawable/bg_circle_dark"
-            android:gravity="center"
-            android:text="⋮⋮⋮"
+            android:id="@+id/tvCallClientName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Client Name"
             android:textColor="#FFFFFF"
-            android:textSize="18sp"
-            android:layout_marginHorizontal="10dp" />
+            android:textStyle="bold"
+            android:textSize="26sp" />
+
         <TextView
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:background="@drawable/bg_circle_dark"
-            android:gravity="center"
-            android:text="🎙"
-            android:textSize="18sp"
-            android:layout_marginHorizontal="10dp" />
+            android:id="@+id/tvCallStatusPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="● Ringing Official Line..."
+            android:textColor="#34D399"
+            android:background="#064E3B"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="6dp"
+            android:textStyle="bold"
+            android:textSize="13sp"
+            android:layout_marginTop="12dp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="ıllııllııllııllı"
+            android:textColor="#F5B841"
+            android:textSize="24sp"
+            android:letterSpacing="0.15"
+            android:layout_marginTop="14dp" />
     </LinearLayout>
 
+    <View android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center"
-        android:orientation="horizontal">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
         <Button
-            android:id="@+id/btnCallDoneAddRemark"
+            android:id="@+id/btnDoneAddRemark"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="54dp"
             android:layout_weight="1"
             android:text="✎  Done • Add remark"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
-            android:textSize="15sp"
-            android:backgroundTint="#1E8E5A"
+            android:backgroundTint="#16A34A"
             android:layout_marginEnd="12dp" />
-
         <TextView
             android:id="@+id/btnHangupCall"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
             android:background="@drawable/bg_circle_red"
             android:gravity="center"
             android:text="📵"
+            android:textColor="#FFFFFF"
             android:textSize="20sp" />
     </LinearLayout>
 </LinearLayout>

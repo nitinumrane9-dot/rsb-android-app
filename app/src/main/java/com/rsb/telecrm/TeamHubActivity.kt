@@ -114,7 +114,7 @@ class TeamHubActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Select Group or Staff Member")
+            .setTitle("Select Group or Colleague")
             .setItems(items.toTypedArray()) { _, which ->
                 if (types[which] == "GROUP") {
                     activeGroupId = ids[which]
@@ -139,7 +139,7 @@ class TeamHubActivity : AppCompatActivity() {
     private fun showCreateGroupDialog() {
         val etName = EditText(this).apply { hint = "Enter New Group Name" }
         AlertDialog.Builder(this)
-            .setTitle("Create New Team Group")
+            .setTitle("Create New Team WhatsApp Group")
             .setView(etName)
             .setPositiveButton("Create") { _, _ ->
                 val gName = etName.text.toString().trim()
@@ -169,22 +169,8 @@ class TeamHubActivity : AppCompatActivity() {
 
     private fun callSelectedColleague() {
         if (activePeerId <= 0) return
-        thread {
-            val body = JSONObject().apply {
-                put("action", "native_mobile_api")
-                put("sub", "call_colleague")
-                put("emp_id", empId)
-                put("target_emp_id", activePeerId)
-            }
-            val res = ApiClient.postJson(ApiClient.CRM_API, body)
-            val ph = res.optString("colleague_phone", activePeerPhone)
-            runOnUiThread {
-                if (ph.length >= 10) {
-                    try {
-                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$ph")))
-                    } catch (_: Exception) {}
-                }
-            }
+        if (activePeerPhone.length >= 10) {
+            startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$activePeerPhone")))
         }
     }
 

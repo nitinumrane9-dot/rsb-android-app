@@ -17,7 +17,7 @@
             android:orientation="vertical"
             android:paddingHorizontal="26dp"
             android:paddingTop="32dp"
-            android:paddingBottom="34dp">
+            android:paddingBottom="36dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -43,7 +43,8 @@
                         android:text="RSB Real Estate"
                         android:textColor="#FFFFFF"
                         android:textStyle="bold"
-                        android:textSize="16sp" />
+                        android:textSize="16sp"
+                        android:fontFamily="sans-serif-medium" />
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
@@ -56,7 +57,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🛡  Secure staff login"
+                android:text="🛡 Secure staff login"
                 android:textColor="#E2E8F0"
                 android:background="#1E293B"
                 android:paddingHorizontal="12dp"
@@ -107,6 +108,7 @@
                         android:layout_height="34dp"
                         android:background="@android:color/transparent"
                         android:hint="Enter your username"
+                        android:textColorHint="#94A3B8"
                         android:textColor="#111834"
                         android:textStyle="bold"
                         android:textSize="15sp" />
@@ -144,6 +146,7 @@
                         android:layout_height="34dp"
                         android:background="@android:color/transparent"
                         android:hint="Enter password"
+                        android:textColorHint="#94A3B8"
                         android:inputType="textPassword"
                         android:textColor="#111834"
                         android:textSize="15sp" />
@@ -189,7 +192,7 @@
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:textSize="15sp"
-                android:background="@drawable/bg_pill_navy" />
+                android:backgroundTint="#111834" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -234,7 +237,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="center"
                 android:text="Made with ❤️ by Vinitech Solutions in India"
-                android:textColor="#64748B"
+                android:textColor="#475569"
                 android:textStyle="bold"
                 android:textSize="11sp"
                 android:layout_marginTop="18dp" />

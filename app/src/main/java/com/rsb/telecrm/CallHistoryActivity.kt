@@ -12,182 +12,168 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class CallHistoryActivity : AppCompatActivity() {
-    private val callsList = mutableListOf<JSONObject>()
-    private lateinit var layoutContainer: LinearLayout
+    private var empId = 0
+    private var isAdmin = false
+    private var callsArr = JSONArray()
+    private lateinit var layoutRows: LinearLayout
     private lateinit var etSearch: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_call_history)
 
-        layoutContainer = findViewById(R.id.layoutCallLogsContainer)
-        etSearch = findViewById(R.id.etSearchCallLogs)
-        findViewById<TextView>(R.id.btnBackCallLog).setOnClickListener { finish() }
+        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
+        empId = prefs.getInt("emp_id", 0)
+        isAdmin = prefs.getBoolean("is_admin", false)
 
+        layoutRows = findViewById(R.id.layoutCallLogRows)
+        etSearch = findViewById(R.id.etSearchCallLog)
+
+        findViewById<View>(R.id.btnBackCallHistory).setOnClickListener { finish() }
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderCalls() }
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        loadCalls()
-    }
-
-    private fun loadCalls() {
-        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
-        val empId = prefs.getInt("emp_id", 0)
-        val isAdmin = prefs.getBoolean("is_admin", false)
-
         thread {
             val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=call_history&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
             runOnUiThread {
-                callsList.clear()
-                val arr = res.optJSONArray("calls") ?: JSONArray()
-                for (i in 0 until arr.length()) {
-                    callsList.add(arr.getJSONObject(i))
-                }
+                callsArr = res.optJSONArray("calls") ?: JSONArray()
                 renderCalls()
             }
         }
     }
 
     private fun renderCalls() {
-        layoutContainer.removeAllViews()
         val q = etSearch.text.toString().trim().lowercase()
-        val filtered = callsList.filter { c ->
-            q.isEmpty() || c.optString("client_name").lowercase().contains(q) || c.optString("masked_client_hash").lowercase().contains(q)
-        }
+        layoutRows.removeAllViews()
+        val colors = arrayOf(R.drawable.bg_bento_sky, R.drawable.bg_bento_lime, R.drawable.bg_bento_peach, R.drawable.bg_bento_mint)
 
-        if (filtered.isEmpty()) {
-            val tv = TextView(this).apply {
-                text = "No call history found."
-                setTextColor(0xFF64748B.toInt())
-                setPadding(48, 48, 48, 48)
-            }
-            layoutContainer.addView(tv)
-            return
-        }
-
-        val circleBgs = arrayOf(R.drawable.bg_bento_sky, R.drawable.bg_bento_yellow, R.drawable.bg_bento_peach, R.drawable.bg_bento_mint)
-
-        for ((idx, c) in filtered.withIndex()) {
-            val cName = c.optString("client_name", "Client")
-            val mPhone = c.optString("masked_client_hash", "+91 ••••••••")
-            val lid = c.optInt("lead_id", 0)
+        for (i in 0 until callsArr.length()) {
+            val c = callsArr.getJSONObject(i)
+            val name = c.optString("client_name", "Buyer")
+            val mask = c.optString("masked_client_hash", "+91 ••••••••")
             val mode = c.optString("call_mode", "OUTGOING_CALL")
-            val isInc = mode.contains("INCOMING", true)
-            val arrowTxt = if (isInc) "↙ Incoming" else "↗ Outgoing"
-            val timeTxt = c.optString("time_ist", "")
-            val durTxt = c.optString("duration_fmt", "00:00")
+            val status = c.optString("call_status", "COMPLETED")
+            val time = c.optString("time_ist", "")
+            val dur = c.optString("duration_fmt", "00:00")
+            val leadId = c.optInt("lead_id", 0)
+            if (q.isNotEmpty() && !name.lowercase().contains(q) && !mask.lowercase().contains(q)) continue
 
-            val wrapper = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(40, 26, 40, 26)
+            val isMissed = status.contains("MISSED", true)
+            val isIncoming = mode.contains("INCOMING", true)
+            val arrow = when {
+                isMissed -> "↙ Missed"
+                isIncoming -> "↙ Incoming"
+                else -> "↗ Outgoing"
             }
 
-            val topRow = LinearLayout(this).apply {
+            val outer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(36, 24, 36, 24)
+            }
+
+            val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
 
-            val avatar = TextView(this).apply {
-                text = cName.take(1).uppercase()
-                gravity = Gravity.CENTER
+            val circle = TextView(this).apply {
+                text = name.take(1).uppercase()
                 setTextColor(0xFF111834.toInt())
+                setBackgroundResource(colors[i % colors.size])
+                gravity = Gravity.CENTER
                 textSize = 18f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setBackgroundResource(circleBgs[idx % circleBgs.size])
-                layoutParams = LinearLayout.LayoutParams(112, 112)
+                layoutParams = LinearLayout.LayoutParams(120, 120)
             }
-            topRow.addView(avatar)
+            row.addView(circle)
 
-            val centerCol = LinearLayout(this).apply {
+            val mid = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(32, 0, 16, 0)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val tvName = TextView(this).apply {
-                text = "$cName ($mPhone)"
-                setTextColor(0xFF111834.toInt())
-                textSize = 15f
+                text = name
+                setTextColor(if (isMissed) 0xFFDC2626.toInt() else 0xFF111834.toInt())
+                textSize = 16f
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
             val tvSub = TextView(this).apply {
-                text = "$arrowTxt • Official Line ($durTxt) • $timeTxt"
-                setTextColor(if (isInc) 0xFF059669.toInt() else 0xFF475569.toInt())
+                text = "$arrow • Official Line ($dur) • $time"
+                setTextColor(if (isMissed) 0xFFDC2626.toInt() else 0xFF64748B.toInt())
                 textSize = 12f
             }
-            centerCol.addView(tvName)
-            centerCol.addView(tvSub)
-            topRow.addView(centerCol)
+            mid.addView(tvName)
+            mid.addView(tvSub)
+            row.addView(mid)
 
             val btnDial = TextView(this).apply {
                 text = "📞"
-                gravity = Gravity.CENTER
-                textSize = 18f
-                layoutParams = LinearLayout.LayoutParams(104, 104)
+                textSize = 20f
+                setPadding(24, 16, 24, 16)
                 setOnClickListener {
                     val it = Intent(this@CallHistoryActivity, SoftphoneActivity::class.java)
-                    it.putExtra("lead_id", lid)
-                    it.putExtra("client_name", cName)
-                    it.putExtra("masked_phone", mPhone)
+                    it.putExtra("lead_id", leadId)
+                    it.putExtra("client_name", name)
+                    it.putExtra("masked_phone", mask)
                     startActivity(it)
                 }
             }
-            topRow.addView(btnDial)
-            wrapper.addView(topRow)
+            row.addView(btnDial)
+            outer.addView(row)
 
-            val expandBox = LinearLayout(this).apply {
+            val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
+                setPadding(144, 16, 0, 4)
                 visibility = View.GONE
-                setBackgroundResource(R.drawable.bg_pill_soft_gray)
-                setPadding(16, 18, 16, 18)
-                val elp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                elp.setMargins(0, 18, 0, 0)
-                layoutParams = elp
             }
-
             val actMsg = TextView(this).apply {
-                text = "💬\nMessage"
-                gravity = Gravity.CENTER
-                setTextColor(0xFF111834.toInt())
-                textSize = 11f
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                text = "💬 Message"
+                setTextColor(0xFF047857.toInt())
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, 8, 48, 8)
                 setOnClickListener {
                     val it = Intent(this@CallHistoryActivity, WhatsAppChatActivity::class.java)
-                    it.putExtra("lead_id", lid)
-                    it.putExtra("client_name", cName)
+                    it.putExtra("lead_id", leadId)
+                    it.putExtra("client_name", name)
                     startActivity(it)
                 }
             }
-            val actHist = TextView(this).apply {
-                text = "🕒\nLead Details"
-                gravity = Gravity.CENTER
-                setTextColor(0xFF111834.toInt())
-                textSize = 11f
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            val actDetail = TextView(this).apply {
+                text = "🕒 Lead History"
+                setTextColor(0xFF1E3A8A.toInt())
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(0, 8, 24, 8)
                 setOnClickListener {
                     val it = Intent(this@CallHistoryActivity, LeadDetailActivity::class.java)
-                    it.putExtra("lead_id", lid)
-                    it.putExtra("client_name", cName)
-                    it.putExtra("masked_phone", mPhone)
+                    it.putExtra("lead_id", leadId)
+                    it.putExtra("client_name", name)
+                    it.putExtra("masked_phone", mask)
                     startActivity(it)
                 }
             }
-            expandBox.addView(actMsg)
-            expandBox.addView(actHist)
-            wrapper.addView(expandBox)
+            actions.addView(actMsg)
+            actions.addView(actDetail)
+            outer.addView(actions)
 
-            wrapper.setOnClickListener {
-                expandBox.visibility = if (expandBox.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            row.setOnClickListener {
+                actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             }
 
-            layoutContainer.addView(wrapper)
+            layoutRows.addView(outer)
+            val div = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { setMargins(170, 0, 0, 0) }
+                setBackgroundColor(0xFFF1F5F9.toInt())
+            }
+            layoutRows.addView(div)
         }
     }
 }

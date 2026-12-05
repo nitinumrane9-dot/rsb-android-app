@@ -6,34 +6,40 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class WhatsAppListActivity : AppCompatActivity() {
-    private val contacts = mutableListOf<JSONObject>()
-    private lateinit var layoutList: LinearLayout
+    private var empId = 0
+    private var isAdmin = false
+    private var contactsArr = JSONArray()
+    private lateinit var layoutRows: LinearLayout
     private lateinit var etSearch: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_whatsapp_list)
 
-        layoutList = findViewById(R.id.layoutWaContactsList)
-        etSearch = findViewById(R.id.etSearchWaContacts)
+        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
+        empId = prefs.getInt("emp_id", 0)
+        isAdmin = prefs.getBoolean("is_admin", false)
 
-        findViewById<TextView>(R.id.btnBackWaList).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.btnOpenTeamFromWa).setOnClickListener {
+        layoutRows = findViewById(R.id.layoutWaContactsRows)
+        etSearch = findViewById(R.id.etSearchWaList)
+
+        findViewById<View>(R.id.btnBackWaList).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnWaListGroup).setOnClickListener {
             startActivity(Intent(this, TeamHubActivity::class.java))
         }
-        findViewById<TextView>(R.id.tabWaCalls).setOnClickListener {
+        findViewById<View>(R.id.tabWaCalls).setOnClickListener {
             startActivity(Intent(this, CallHistoryActivity::class.java))
         }
-        findViewById<TextView>(R.id.tabWaStaff).setOnClickListener {
+        findViewById<View>(R.id.tabWaContacts).setOnClickListener {
             startActivity(Intent(this, StaffDirectoryActivity::class.java))
         }
 
@@ -47,123 +53,99 @@ class WhatsAppListActivity : AppCompatActivity() {
     }
 
     private fun loadContacts() {
-        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
-        val empId = prefs.getInt("emp_id", 0)
-        val isAdmin = prefs.getBoolean("is_admin", false)
-
         thread {
             val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=wa_chat&lead_id=0&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
             runOnUiThread {
-                contacts.clear()
-                val arr = res.optJSONArray("contacts") ?: JSONArray()
-                for (i in 0 until arr.length()) {
-                    contacts.add(arr.getJSONObject(i))
-                }
+                contactsArr = res.optJSONArray("contacts") ?: JSONArray()
                 renderContacts()
             }
         }
     }
 
     private fun renderContacts() {
-        layoutList.removeAllViews()
         val q = etSearch.text.toString().trim().lowercase()
-        val filtered = contacts.filter { c ->
-            q.isEmpty() || c.optString("client_name").lowercase().contains(q) || c.optString("masked_phone").lowercase().contains(q)
-        }
-
-        if (filtered.isEmpty()) {
-            val empty = TextView(this).apply {
-                text = "No client contacts found."
-                setTextColor(0xFF64748B.toInt())
-                setPadding(48, 48, 48, 48)
-            }
-            layoutList.addView(empty)
-            return
-        }
-
-        val avatarBgs = arrayOf(R.drawable.bg_bento_mint, R.drawable.bg_bento_sky, R.drawable.bg_bento_peach, R.drawable.bg_bento_lavender)
-
-        for ((idx, c) in filtered.withIndex()) {
-            val lid = c.optInt("id", 0)
-            val cName = c.optString("client_name", "Client")
-            val mPhone = c.optString("masked_phone", "+91 ••••••••")
-            val lastTime = c.optString("last_time", "")
+        layoutRows.removeAllViews()
+        for (i in 0 until contactsArr.length()) {
+            val c = contactsArr.getJSONObject(i)
+            val name = c.optString("client_name", "Client")
+            val phone = c.optString("masked_phone", "+91 ••••••••")
+            val time = c.optString("last_time", "")
             val unread = c.optInt("unread_cnt", 0)
+            if (q.isNotEmpty() && !name.lowercase().contains(q) && !phone.lowercase().contains(q)) continue
 
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(36, 26, 36, 26)
+                setPadding(36, 28, 36, 28)
                 setOnClickListener {
                     val it = Intent(this@WhatsAppListActivity, WhatsAppChatActivity::class.java)
-                    it.putExtra("lead_id", lid)
-                    it.putExtra("client_name", cName)
+                    it.putExtra("lead_id", c.optInt("id", 0))
+                    it.putExtra("client_name", name)
                     startActivity(it)
                 }
             }
 
-            val av = TextView(this).apply {
-                text = cName.take(2).uppercase()
+            val avatar = TextView(this).apply {
+                text = name.take(2).uppercase()
+                setTextColor(0xFF075E54.toInt())
+                setBackgroundResource(R.drawable.bg_bento_mint)
                 gravity = Gravity.CENTER
-                setTextColor(0xFF111834.toInt())
                 textSize = 15f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setBackgroundResource(avatarBgs[idx % avatarBgs.size])
-                layoutParams = LinearLayout.LayoutParams(116, 116)
+                layoutParams = LinearLayout.LayoutParams(126, 126)
             }
-            row.addView(av)
+            row.addView(avatar)
 
-            val midCol = LinearLayout(this).apply {
+            val mid = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(28, 0, 12, 0)
+                setPadding(32, 0, 16, 0)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val tvNm = TextView(this).apply {
-                text = cName
+            val tvName = TextView(this).apply {
+                text = name
                 setTextColor(0xFF111834.toInt())
-                textSize = 15f
+                textSize = 16f
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
             val tvNum = TextView(this).apply {
-                text = mPhone
-                setTextColor(0xFF059669.toInt())
-                textSize = 12f
+                text = phone
+                setTextColor(0xFF64748B.toInt())
+                textSize = 13f
             }
-            midCol.addView(tvNm)
-            midCol.addView(tvNum)
-            row.addView(midCol)
+            mid.addView(tvName)
+            mid.addView(tvNum)
+            row.addView(mid)
 
-            val rightCol = LinearLayout(this).apply {
+            val right = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
             }
             val tvTime = TextView(this).apply {
-                text = lastTime
+                text = time
                 setTextColor(if (unread > 0) 0xFF25D366.toInt() else 0xFF94A3B8.toInt())
                 textSize = 11f
             }
-            rightCol.addView(tvTime)
+            right.addView(tvTime)
             if (unread > 0) {
                 val badge = TextView(this).apply {
                     text = unread.toString()
-                    gravity = Gravity.CENTER
                     setTextColor(0xFFFFFFFF.toInt())
+                    setBackgroundResource(R.drawable.bg_circle_green)
+                    gravity = Gravity.CENTER
                     textSize = 10f
                     setTypeface(null, android.graphics.Typeface.BOLD)
-                    setBackgroundResource(R.drawable.bg_circle_green)
-                    layoutParams = LinearLayout.LayoutParams(48, 48)
+                    layoutParams = LinearLayout.LayoutParams(54, 54)
                 }
-                rightCol.addView(badge)
+                right.addView(badge)
             }
-            row.addView(rightCol)
+            row.addView(right)
 
-            layoutList.addView(row)
-
-            val div = android.view.View(this).apply {
+            layoutRows.addView(row)
+            val div = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { setMargins(170, 0, 0, 0) }
                 setBackgroundColor(0xFFF1F5F9.toInt())
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 2)
             }
-            layoutList.addView(div)
+            layoutRows.addView(div)
         }
     }
 }

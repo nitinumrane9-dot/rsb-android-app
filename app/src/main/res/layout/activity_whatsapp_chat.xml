@@ -14,11 +14,11 @@
         android:orientation="horizontal">
         <TextView
             android:id="@+id/btnBackWa"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:gravity="center"
-            android:text="‹"
-            android:textSize="24sp"
+            android:text="←"
+            android:textSize="20sp"
             android:textStyle="bold"
             android:textColor="#FFFFFF" />
         <LinearLayout
@@ -26,7 +26,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingHorizontal="8dp">
+            android:paddingHorizontal="10dp">
             <TextView
                 android:id="@+id/tvWaHeaderName"
                 android:layout_width="wrap_content"
@@ -46,12 +46,13 @@
         <Button
             android:id="@+id/btnAllWaChats"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="36dp"
             android:text="All Chats"
             android:textAllCaps="false"
             android:textColor="#111834"
             android:textStyle="bold"
-            android:background="@drawable/bg_pill_gold" />
+            android:textSize="11sp"
+            android:backgroundTint="#F5B841" />
     </LinearLayout>
 
     <LinearLayout

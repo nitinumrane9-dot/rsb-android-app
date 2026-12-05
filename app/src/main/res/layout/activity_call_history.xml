@@ -8,50 +8,56 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#F8FAFC"
+        android:layout_margin="14dp"
+        android:background="@drawable/bg_pill_white"
         android:gravity="center_vertical"
-        android:padding="14dp">
-
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:orientation="horizontal">
         <TextView
-            android:id="@+id/btnBackCallLog"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_circle_white"
+            android:id="@+id/btnBackCallHistory"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
             android:gravity="center"
-            android:text="‹"
+            android:text="←"
             android:textColor="#111834"
-            android:textSize="22sp"
+            android:textSize="20sp"
             android:textStyle="bold" />
-
         <EditText
-            android:id="@+id/etSearchCallLogs"
+            android:id="@+id/etSearchCallLog"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
-            android:layout_marginStart="10dp"
-            android:background="@drawable/bg_pill_soft_gray"
-            android:hint="🔍  Search contacts &amp; call logs"
-            android:paddingHorizontal="16dp"
+            android:background="@android:color/transparent"
+            android:hint="Search contacts &amp; call logs"
+            android:paddingHorizontal="10dp"
             android:textColor="#111834"
             android:textSize="14sp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⋮"
+            android:textColor="#475569"
+            android:textSize="18sp"
+            android:paddingHorizontal="6dp" />
     </LinearLayout>
 
     <TextView
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:paddingHorizontal="18dp"
-        android:paddingVertical="8dp"
-        android:text="Recent Calls"
+        android:text="Today"
         android:textColor="#475569"
         android:textStyle="bold"
-        android:textSize="12sp" />
+        android:textSize="13sp"
+        android:paddingHorizontal="20dp"
+        android:paddingBottom="8dp" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
         <LinearLayout
-            android:id="@+id/layoutCallLogsContainer"
+            android:id="@+id/layoutCallLogRows"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />

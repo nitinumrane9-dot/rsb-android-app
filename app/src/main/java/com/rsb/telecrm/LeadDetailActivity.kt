@@ -3,6 +3,7 @@ package com.rsb.telecrm
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
@@ -27,12 +28,19 @@ class LeadDetailActivity : AppCompatActivity() {
         val cName = intent.getStringExtra("client_name") ?: "Client"
         val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
         val proj = intent.getStringExtra("project_name") ?: "Project"
+        val bhk = intent.getStringExtra("bhk") ?: "2/3 BHK"
+        val budget = intent.getStringExtra("budget") ?: "70 Lacs+"
+        val src = intent.getStringExtra("source") ?: "Meta Ads"
+        val prio = intent.getStringExtra("priority") ?: "Hot"
 
-        findViewById<TextView>(R.id.tvDetailLeadIdTitle).text = "Lead #$leadId"
+        findViewById<TextView>(R.id.tvDetailHeaderId).text = "Lead #$leadId"
+        findViewById<TextView>(R.id.tvDetailAvatar).text = cName.take(2).uppercase()
         findViewById<TextView>(R.id.tvDetailClientName).text = cName
-        findViewById<TextView>(R.id.tvDetailSubInfo).text = "🏢 $proj • $mPhone"
+        findViewById<TextView>(R.id.tvDetailSubInfo).text = "$src • $mPhone"
+        findViewById<TextView>(R.id.tvDetailProjectLine).text = "🏢 $proj • $bhk • $budget"
+        findViewById<TextView>(R.id.tvDetailPrioTag).text = prio
 
-        findViewById<TextView>(R.id.btnBackDetail).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnBackDetail).setOnClickListener { finish() }
         findViewById<Button>(R.id.btnDetailCallNow).setOnClickListener {
             val it = Intent(this, SoftphoneActivity::class.java)
             it.putExtra("lead_id", leadId)
@@ -62,7 +70,7 @@ class LeadDetailActivity : AppCompatActivity() {
             val eArr = JSONArray(intent.getStringExtra("employees_json") ?: "[]")
             for (i in 0 until eArr.length()) {
                 val eo = eArr.getJSONObject(i)
-                execNames.add("Handover to: ${eo.optString("emp_name")} (${eo.optString("emp_role")})")
+                execNames.add("Assign to: ${eo.optString("emp_name")}")
                 empIds.add(eo.optInt("id", 0))
             }
         } catch (_: Exception) {}
@@ -73,24 +81,16 @@ class LeadDetailActivity : AppCompatActivity() {
         val etVisitDate = findViewById<EditText>(R.id.etSiteVisitDate)
         val etBudget = findViewById<EditText>(R.id.etClientBudget)
         val etBhk = findViewById<EditText>(R.id.etPreferredBhk)
+        val etRemark = findViewById<EditText>(R.id.etDetailRemark)
 
         etFDate.setText(intent.getStringExtra("followup_date") ?: "")
         etFTime.setText(intent.getStringExtra("followup_time") ?: "")
         etVisitDate.setText(intent.getStringExtra("site_visit_date") ?: "")
-        etBudget.setText(intent.getStringExtra("client_budget") ?: "")
-        etBhk.setText(intent.getStringExtra("preferred_bhk") ?: "")
-
-        val etRemark = findViewById<EditText>(R.id.etDetailRemark)
+        etBudget.setText(budget)
+        etBhk.setText(bhk)
 
         findViewById<Button>(R.id.btnSaveLeadUpdate).setOnClickListener {
             val selAssign = empIds.getOrElse(spHandover.selectedItemPosition) { 0 }
-            val fullRem = buildString {
-                append(etRemark.text.toString().trim())
-                if (etBudget.text.toString().isNotBlank()) append(" | Budget: ${etBudget.text}")
-                if (etBhk.text.toString().isNotBlank()) append(" | BHK: ${etBhk.text}")
-                if (etVisitDate.text.toString().isNotBlank()) append(" | Visit: ${etVisitDate.text}")
-            }.trim()
-
             thread {
                 val body = JSONObject().apply {
                     put("action", "native_mobile_api")
@@ -103,7 +103,10 @@ class LeadDetailActivity : AppCompatActivity() {
                     put("assigned_to", selAssign)
                     put("followup_date", etFDate.text.toString().trim())
                     put("followup_time", etFTime.text.toString().trim())
-                    put("remark", fullRem)
+                    put("site_visit_date", etVisitDate.text.toString().trim())
+                    put("client_budget", etBudget.text.toString().trim())
+                    put("preferred_bhk", etBhk.text.toString().trim())
+                    put("remark", etRemark.text.toString().trim())
                 }
                 val res = ApiClient.postJson(ApiClient.CRM_API, body)
                 runOnUiThread {
@@ -127,14 +130,14 @@ class LeadDetailActivity : AppCompatActivity() {
                     val r = arr.getJSONObject(i)
                     val card = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
-                        setPadding(30, 22, 30, 22)
+                        setPadding(28, 22, 28, 22)
                         setBackgroundResource(R.drawable.bg_card_white)
                         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                         lp.setMargins(0, 0, 0, 14)
                         layoutParams = lp
                     }
                     val tv = TextView(this).apply {
-                        text = "[${r.optString("lead_status")}] ${r.optString("remark_text")}\n${r.optString("time_ist")} • By ${r.optString("emp_name")}"
+                        text = "${r.optString("lead_status")} • ${r.optString("time_ist")}\n${r.optString("remark_text")}"
                         setTextColor(0xFF111834.toInt())
                         textSize = 12f
                     }
