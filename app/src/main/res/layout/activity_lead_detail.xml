@@ -142,7 +142,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Update call"
+                android:text="Update Call &amp; Lead Fields"
                 android:textColor="#111834"
                 android:fontFamily="sans-serif-black"
                 android:textStyle="bold"
@@ -166,7 +166,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Call / lead status *"
+                android:text="1. Call / Lead Status *"
                 android:textColor="#64748B"
                 android:textSize="11sp" />
             <Spinner
@@ -178,7 +178,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Priority"
+                android:text="2. Lead Priority"
                 android:textColor="#64748B"
                 android:textSize="11sp" />
             <Spinner
@@ -190,7 +190,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Hand over to sales exec"
+                android:text="3. Handover to Sales Exec"
                 android:textColor="#64748B"
                 android:textSize="11sp" />
             <Spinner
@@ -199,22 +199,104 @@
                 android:layout_height="44dp"
                 android:layout_marginBottom="10dp" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="4. Next Follow-up Date (YYYY-MM-DD)"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
             <EditText
                 android:id="@+id/etFollowupDate"
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:background="@drawable/bg_pill_soft"
-                android:hint="Next follow-up (YYYY-MM-DD)"
+                android:hint="2026-12-06"
                 android:paddingHorizontal="14dp"
                 android:textSize="13sp"
                 android:layout_marginBottom="10dp" />
 
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="5. Follow-up Time (e.g. 11:30 AM)"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+            <EditText
+                android:id="@+id/etFollowupTime"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pill_soft"
+                android:hint="11:30 AM"
+                android:paddingHorizontal="14dp"
+                android:textSize="13sp"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="6. Site Visit Date (YYYY-MM-DD)"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+            <EditText
+                android:id="@+id/etSiteVisitDate"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pill_soft"
+                android:hint="Optional Site Visit Date"
+                android:paddingHorizontal="14dp"
+                android:textSize="13sp"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="7. Client Budget"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+            <EditText
+                android:id="@+id/etClientBudget"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pill_soft"
+                android:hint="e.g. 75 Lacs"
+                android:paddingHorizontal="14dp"
+                android:textSize="13sp"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="8. Preferred BHK"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+            <EditText
+                android:id="@+id/etPreferredBhk"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pill_soft"
+                android:hint="e.g. 2 BHK / 3 BHK"
+                android:paddingHorizontal="14dp"
+                android:textSize="13sp"
+                android:layout_marginBottom="10dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="9. Call Remark *"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
             <EditText
                 android:id="@+id/etDetailRemark"
                 android:layout_width="match_parent"
                 android:layout_height="68dp"
                 android:background="@drawable/bg_pill_soft"
-                android:hint="Call remark * (Wants east-facing, possession by 2027...)"
+                android:hint="Enter conversation remark..."
                 android:padding="14dp"
                 android:textSize="13sp"
                 android:layout_marginBottom="12dp" />
@@ -223,7 +305,7 @@
                 android:id="@+id/btnSaveLeadUpdate"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:text="✓   Save status &amp; remark"
+                android:text="✓   Save Call Status &amp; Remark"
                 android:textAllCaps="false"
                 android:textColor="#111834"
                 android:textStyle="bold"

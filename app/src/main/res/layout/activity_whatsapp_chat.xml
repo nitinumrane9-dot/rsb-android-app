@@ -8,7 +8,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="#111834"
+        android:background="#075E54"
         android:padding="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
@@ -41,14 +41,14 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+91 ••••••••"
-                android:textColor="#F5B841"
+                android:textColor="#A7F3D0"
                 android:textSize="11sp" />
         </LinearLayout>
         <Button
             android:id="@+id/btnAllWaChats"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
-            android:text="My Chats"
+            android:text="All Chats"
             android:textAllCaps="false"
             android:textColor="#111834"
             android:textStyle="bold"
@@ -83,7 +83,7 @@
             android:textColor="#FFFFFF"
             android:textStyle="bold"
             android:textSize="11sp"
-            android:backgroundTint="#111834"
+            android:backgroundTint="#075E54"
             android:layout_marginStart="4dp" />
     </LinearLayout>
 
@@ -124,6 +124,6 @@
             android:layout_marginStart="8dp"
             android:text="Send"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#111834" />
+            android:backgroundTint="#075E54" />
     </LinearLayout>
 </LinearLayout>

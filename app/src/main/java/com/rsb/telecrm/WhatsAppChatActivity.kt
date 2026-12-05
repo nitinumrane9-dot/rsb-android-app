@@ -27,7 +27,6 @@ class WhatsAppChatActivity : AppCompatActivity() {
     private lateinit var scrollMessages: ScrollView
     private lateinit var etMessage: EditText
     private var kitsArr = JSONArray()
-    private var contactsArr = JSONArray()
     private val pollHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,7 +50,10 @@ class WhatsAppChatActivity : AppCompatActivity() {
         tvHeaderName.text = cName
 
         findViewById<View>(R.id.btnBackWa).setOnClickListener { finish() }
-        findViewById<View>(R.id.btnAllWaChats).setOnClickListener { showAllChatsSelector() }
+        findViewById<View>(R.id.btnAllWaChats).setOnClickListener {
+            startActivity(Intent(this, WhatsAppListActivity::class.java))
+            finish()
+        }
         findViewById<View>(R.id.btnSendWaTemplate).setOnClickListener { sendWaPayload("template", "", 0) }
         findViewById<View>(R.id.btnSendWaKit).setOnClickListener { showKitSelector() }
         findViewById<View>(R.id.btnSendWaText).setOnClickListener {
@@ -62,36 +64,12 @@ class WhatsAppChatActivity : AppCompatActivity() {
         }
 
         loadMessages(true)
-        if (intent.getBooleanExtra("open_all_chats", false)) {
-            pollHandler.postDelayed({ showAllChatsSelector() }, 600)
-        }
         pollHandler.postDelayed(object : Runnable {
             override fun run() {
                 loadMessages(false)
                 pollHandler.postDelayed(this, 4000)
             }
         }, 4000)
-    }
-
-    private fun showAllChatsSelector() {
-        if (contactsArr.length() == 0) {
-            Toast.makeText(this, "No conversations yet", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val labels = Array(contactsArr.length()) { idx ->
-            val c = contactsArr.getJSONObject(idx)
-            "${c.optString("client_name")} (${c.optString("masked_phone")})\n${c.optString("last_msg")}"
-        }
-        AlertDialog.Builder(this)
-            .setTitle("My WhatsApp Chats")
-            .setItems(labels) { _, which ->
-                val chosen = contactsArr.getJSONObject(which)
-                leadId = chosen.optInt("id", leadId)
-                tvHeaderName.text = chosen.optString("client_name", "Client")
-                tvHeaderSub.text = "${chosen.optString("masked_phone")} • ${chosen.optString("project_name")}"
-                loadMessages(true)
-            }
-            .show()
     }
 
     private fun showKitSelector() {
@@ -136,7 +114,6 @@ class WhatsAppChatActivity : AppCompatActivity() {
             val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=wa_chat&lead_id=$leadId&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
             runOnUiThread {
                 if (res.optString("status") != "success") return@runOnUiThread
-                contactsArr = res.optJSONArray("contacts") ?: JSONArray()
                 val ld = res.optJSONObject("lead")
                 if (ld != null) {
                     if (leadId == 0) leadId = ld.optInt("id", 0)

@@ -26,12 +26,15 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
 import org.json.JSONObject
@@ -53,6 +56,7 @@ class DashboardActivity : AppCompatActivity() {
         val priority: String,
         val followupDate: String,
         val followupTime: String,
+        val siteVisitDate: String,
         val status: String,
         val source: String,
         val lastRemark: String,
@@ -66,10 +70,13 @@ class DashboardActivity : AppCompatActivity() {
     private var empListJson = JSONArray()
     private var activeCategoryFilter = "ALL"
 
+    private lateinit var drawerLayout: DrawerLayout
     private lateinit var swipeRefresh: SwipeRefreshLayout
+    private lateinit var scrollMainDash: ScrollView
     private lateinit var layoutLeadsContainer: LinearLayout
     private lateinit var layoutAdminRadarRows: LinearLayout
     private lateinit var tvLeadsSectionTitle: TextView
+    private lateinit var sectionLeadsList: LinearLayout
 
     private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null && empId > 0) {
@@ -96,10 +103,13 @@ class DashboardActivity : AppCompatActivity() {
         empName = prefs.getString("emp_name", "Advisor") ?: "Advisor"
 
         val vLine = prefs.getString("virtual_line", "+91 8065882811") ?: "+91 8065882811"
+        val eRole = prefs.getString("emp_role", "Presales") ?: "Presales"
         val last4 = vLine.takeLast(4)
         findViewById<TextView>(R.id.tvTopUserName).text = empName
-        findViewById<TextView>(R.id.tvTopUserRole).text = "${prefs.getString("emp_role", "Presales")} Executive"
+        findViewById<TextView>(R.id.tvTopUserRole).text = "$eRole Executive"
         findViewById<TextView>(R.id.tvTopVirtualExt).text = "🎧 Ext #10${empId.coerceAtLeast(1)} • ••$last4"
+        findViewById<TextView>(R.id.tvDrawerUserName).text = empName
+        findViewById<TextView>(R.id.tvDrawerUserSub).text = "$eRole • $vLine"
 
         val parts = empName.trim().split(" ")
         val ini = if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else empName.take(2).uppercase()
@@ -117,10 +127,13 @@ class DashboardActivity : AppCompatActivity() {
             loadAvatarFromUrl(photoUrl)
         }
 
+        drawerLayout = findViewById(R.id.drawerLayoutRoot)
         swipeRefresh = findViewById(R.id.swipeRefreshDash)
+        scrollMainDash = findViewById(R.id.scrollMainDash)
         layoutLeadsContainer = findViewById(R.id.layoutLeadsContainer)
         layoutAdminRadarRows = findViewById(R.id.layoutAdminRadarRows)
         tvLeadsSectionTitle = findViewById(R.id.tvLeadsSectionTitle)
+        sectionLeadsList = findViewById(R.id.sectionLeadsList)
 
         if (isAdmin) {
             findViewById<View>(R.id.topBarPresales).visibility = View.GONE
@@ -131,7 +144,8 @@ class DashboardActivity : AppCompatActivity() {
 
         swipeRefresh.setOnRefreshListener { loadDashboardData() }
 
-        val logoutListener = View.OnClickListener {
+        val doLogout = View.OnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
             AlertDialog.Builder(this)
                 .setTitle("Logout RSB Tele-CRM?")
                 .setPositiveButton("Logout") { _, _ ->
@@ -143,60 +157,101 @@ class DashboardActivity : AppCompatActivity() {
                 .show()
         }
 
-        findViewById<View>(R.id.btnTopLogout).setOnClickListener { openNotificationsCenter() }
-        findViewById<View>(R.id.btnAdminBellLogout).setOnClickListener { openNotificationsCenter() }
+        findViewById<View>(R.id.btnTopMenu).setOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
+        findViewById<View>(R.id.btnAdminDrawerMenu).setOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
 
-        findViewById<View>(R.id.btnTopMenu).setOnClickListener {
-            val menuOpts = arrayOf(
-                "➕ Add New Lead",
-                "💬 Team Group & Colleague Hub",
-                "📷 Update My Profile Photo",
-                "🚪 Logout ($empName)"
-            )
-            AlertDialog.Builder(this)
-                .setTitle("RSB Quick Menu")
-                .setItems(menuOpts) { _, which ->
-                    when (which) {
-                        0 -> showAddLeadDialog()
-                        1 -> startActivity(Intent(this, TeamHubActivity::class.java))
-                        2 -> if (empId > 0) pickAvatarLauncher.launch("image/*")
-                        3 -> logoutListener.onClick(null)
-                    }
-                }
-                .show()
+        findViewById<View>(R.id.drawerItemHome).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            if (isAdmin) {
+                findViewById<View>(R.id.sectionAdminRadar).visibility = View.VISIBLE
+            } else {
+                findViewById<View>(R.id.sectionPresalesHome).visibility = View.VISIBLE
+            }
+            activeCategoryFilter = "ALL"
+            tvLeadsSectionTitle.text = "My Leads"
+            renderLeadsList()
         }
+        findViewById<View>(R.id.drawerItemLeads).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            activeCategoryFilter = "ALL"
+            tvLeadsSectionTitle.text = "My Leads"
+            renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
+        }
+        findViewById<View>(R.id.drawerItemAddLead).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            showAddLeadDialog()
+        }
+        findViewById<View>(R.id.drawerItemCalls).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, CallHistoryActivity::class.java))
+        }
+        findViewById<View>(R.id.drawerItemWhatsApp).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, WhatsAppListActivity::class.java))
+        }
+        findViewById<View>(R.id.drawerItemStaffCall).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, StaffDirectoryActivity::class.java))
+        }
+        findViewById<View>(R.id.drawerItemTeamGroup).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, TeamHubActivity::class.java))
+        }
+        findViewById<View>(R.id.drawerItemNotifs).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            startActivity(Intent(this, NotificationsActivity::class.java))
+        }
+        findViewById<View>(R.id.drawerItemPhoto).setOnClickListener {
+            drawerLayout.closeDrawer(GravityCompat.START)
+            if (empId > 0) pickAvatarLauncher.launch("image/*")
+        }
+        findViewById<View>(R.id.drawerItemLogout).setOnClickListener(doLogout)
+
+        findViewById<View>(R.id.btnTopLogout).setOnClickListener { startActivity(Intent(this, NotificationsActivity::class.java)) }
+        findViewById<View>(R.id.btnAdminBellLogout).setOnClickListener { startActivity(Intent(this, NotificationsActivity::class.java)) }
 
         findViewById<View>(R.id.btnAddLeadCircle).setOnClickListener { showAddLeadDialog() }
         findViewById<View>(R.id.btnTopSearchCircle).setOnClickListener {
-            findViewById<EditText>(R.id.etSearchLeads).requestFocus()
+            val etSearch = findViewById<EditText>(R.id.etSearchLeads)
+            scrollMainDash.post {
+                scrollMainDash.smoothScrollTo(0, sectionLeadsList.top)
+                etSearch.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.showSoftInput(etSearch, InputMethodManager.SHOW_IMPLICIT)
+            }
         }
 
         findViewById<View>(R.id.btnAdminFormRouting).setOnClickListener {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://rsb.magnacitypune.com/rsb_complete_start_to_end_updater.php?action=meta_form_routing")))
         }
         findViewById<View>(R.id.btnAdminTeamHub).setOnClickListener {
-            startActivity(Intent(this, TeamHubActivity::class.java))
+            startActivity(Intent(this, StaffDirectoryActivity::class.java))
         }
 
         findViewById<View>(R.id.cardTodayHot).setOnClickListener {
             activeCategoryFilter = "HOT"
             tvLeadsSectionTitle.text = "Todays Hot Lead"
             renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
         }
         findViewById<View>(R.id.cardTodayNew).setOnClickListener {
             activeCategoryFilter = "NEW"
             tvLeadsSectionTitle.text = "Todays New Lead"
             renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
         }
         findViewById<View>(R.id.cardTodayCallDone).setOnClickListener {
             activeCategoryFilter = "CALL_DONE"
             tvLeadsSectionTitle.text = "Todays Call Done"
             renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
         }
         findViewById<View>(R.id.cardNotInterested).setOnClickListener {
             activeCategoryFilter = "NOT_INTERESTED"
             tvLeadsSectionTitle.text = "Not Interested"
             renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
         }
         findViewById<View>(R.id.btnShowAllLeadsFilter).setOnClickListener {
             activeCategoryFilter = "ALL"
@@ -222,39 +277,22 @@ class DashboardActivity : AppCompatActivity() {
             renderLeadsList()
         }
         findViewById<LinearLayout>(R.id.navPreLeads).setOnClickListener {
-            findViewById<View>(R.id.sectionPresalesHome).visibility = View.GONE
             activeCategoryFilter = "ALL"
             tvLeadsSectionTitle.text = "My Leads"
             renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
         }
         findViewById<LinearLayout>(R.id.navPreCall).setOnClickListener {
             startActivity(Intent(this, CallHistoryActivity::class.java))
         }
         findViewById<LinearLayout>(R.id.navPreVisits).setOnClickListener {
-            findViewById<View>(R.id.sectionPresalesHome).visibility = View.GONE
             activeCategoryFilter = "VISITS"
             tvLeadsSectionTitle.text = "Site Visits"
             renderLeadsList()
+            scrollMainDash.post { scrollMainDash.smoothScrollTo(0, sectionLeadsList.top) }
         }
         findViewById<LinearLayout>(R.id.navPreWhatsApp).setOnClickListener {
-            val opts = arrayOf(
-                "Client WhatsApp Chats (My Leads)",
-                "Team Group & Colleague Chat / Call"
-            )
-            AlertDialog.Builder(this)
-                .setTitle("RSB Messaging & Team Hub")
-                .setItems(opts) { _, which ->
-                    if (which == 0) {
-                        val it = Intent(this, WhatsAppChatActivity::class.java)
-                        it.putExtra("lead_id", allLeads.firstOrNull()?.id ?: 0)
-                        it.putExtra("client_name", "My WhatsApp Chats")
-                        it.putExtra("open_all_chats", true)
-                        startActivity(it)
-                    } else {
-                        startActivity(Intent(this, TeamHubActivity::class.java))
-                    }
-                }
-                .show()
+            startActivity(Intent(this, WhatsAppListActivity::class.java))
         }
 
         requestPermissionsIfNeeded()
@@ -510,6 +548,7 @@ class DashboardActivity : AppCompatActivity() {
                             priority = o.optString("priority"),
                             followupDate = o.optString("followup_date"),
                             followupTime = o.optString("followup_time"),
+                            siteVisitDate = o.optString("site_visit_date"),
                             status = o.optString("status"),
                             source = o.optString("source"),
                             lastRemark = o.optString("last_remark"),
@@ -541,13 +580,34 @@ class DashboardActivity : AppCompatActivity() {
         for (i in 0 until empListJson.length()) {
             val e = empListJson.getJSONObject(i)
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(34, 26, 34, 26)
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(30, 24, 30, 24)
                 setBackgroundResource(R.drawable.bg_card_white)
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 lp.setMargins(0, 0, 0, 18)
                 layoutParams = lp
             }
+
+            val picUrl = e.optString("emp_photo", "")
+            val eNameStr = e.optString("emp_name", "Staff")
+            val avIv = ImageView(this).apply {
+                val alp = LinearLayout.LayoutParams(108, 108)
+                alp.setMargins(0, 0, 24, 0)
+                layoutParams = alp
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.bg_bento_sky)
+            }
+            if (picUrl.startsWith("http")) {
+                thread {
+                    try {
+                        val bmp = BitmapFactory.decodeStream(URL("$picUrl?t=${System.currentTimeMillis()}").openStream())
+                        if (bmp != null) runOnUiThread { avIv.setImageBitmap(bmp) }
+                    } catch (_: Exception) {}
+                }
+            }
+            card.addView(avIv)
+
             val online = e.optBoolean("is_online", false)
             val gpsOn = e.optInt("gps_enabled", 0) == 1
             val bat = e.optInt("battery_pct", -1)
@@ -556,10 +616,10 @@ class DashboardActivity : AppCompatActivity() {
             val didDisp = if (didRaw.length >= 10) "+91 ${didRaw.takeLast(10)}" else "Not Set"
 
             val tv = TextView(this).apply {
-                text = "${e.optString("emp_name")} (${e.optString("emp_role")}) • ${if (online) "In office / Online" else "Offline"}\n" +
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                text = "$eNameStr (${e.optString("emp_role")}) • ${if (online) "In office / Online" else "Offline"}\n" +
                     "Virtual Line: $didDisp | Valid Leads: ${e.optInt("lead_count")}\n" +
-                    "◎ ${if (gpsOn) "GPS on" else "GPS off"}  •  📶 ${e.optString("network_status")}  •  🔋 $batStr\n" +
-                    "Zone: ${e.optString("location_zone")} (seen ${e.optString("last_seen_ist")})"
+                    "◎ ${if (gpsOn) "GPS on" else "GPS off"}  •  📶 ${e.optString("network_status")}  •  🔋 $batStr"
                 setTextColor(0xFF111834.toInt())
                 textSize = 12f
             }
@@ -576,7 +636,7 @@ class DashboardActivity : AppCompatActivity() {
             val catOk = when (activeCategoryFilter) {
                 "HOT" -> ld.priority.equals("Hot", true) || ld.status.contains("Hot", true)
                 "NEW" -> ld.status.contains("New", true)
-                "CALL_DONE" -> !ld.status.contains("New", true)
+                "CALL_DONE" -> !ld.status.contains("New", true) && !ld.status.contains("Not Interested", true)
                 "NOT_INTERESTED" -> ld.status.contains("Not Interested", true) || ld.status.contains("Lost", true)
                 "VISITS" -> ld.status.contains("Visit", true)
                 else -> true
@@ -617,6 +677,10 @@ class DashboardActivity : AppCompatActivity() {
                     it.putExtra("masked_phone", ld.maskedPhone)
                     it.putExtra("project_name", ld.projectName)
                     it.putExtra("followup_date", ld.followupDate)
+                    it.putExtra("followup_time", ld.followupTime)
+                    it.putExtra("site_visit_date", ld.siteVisitDate)
+                    it.putExtra("client_budget", ld.budget)
+                    it.putExtra("preferred_bhk", ld.bhk)
                     it.putExtra("employees_json", empListJson.toString())
                     startActivity(it)
                 }
@@ -753,10 +817,6 @@ class DashboardActivity : AppCompatActivity() {
 
             layoutLeadsContainer.addView(card)
         }
-    }
-
-    private fun openNotificationsCenter() {
-        startActivity(Intent(this, NotificationsActivity::class.java))
     }
 
     private fun showAddLeadDialog() {

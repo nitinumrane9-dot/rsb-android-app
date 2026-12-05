@@ -236,8 +236,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center"
-                android:text="Presales • Sales Exec • Team Lead • Admin"
+                android:text="Made with ❤️ by Vinitech Solutions in India"
                 android:textColor="#64748B"
+                android:textStyle="bold"
                 android:textSize="11sp"
                 android:layout_marginTop="18dp" />
         </LinearLayout>

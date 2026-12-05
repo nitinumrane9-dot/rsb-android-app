@@ -58,7 +58,7 @@
             android:id="@+id/btnSelectGroupOrPeer"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
-            android:text="Team"
+            android:text="Staff"
             android:textColor="#FFFFFF"
             android:backgroundTint="#1E293B"
             android:layout_marginEnd="4dp" />

@@ -60,13 +60,13 @@ class LeadDetailActivity : AppCompatActivity() {
         spPriority.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, prios)
 
         val spHandover = findViewById<Spinner>(R.id.spHandoverExec)
-        val execNames = mutableListOf("Keep with me")
+        val execNames = mutableListOf("-- Keep With Me --")
         empIds.add(0)
         try {
             val eArr = JSONArray(intent.getStringExtra("employees_json") ?: "[]")
             for (i in 0 until eArr.length()) {
                 val eo = eArr.getJSONObject(i)
-                execNames.add("Assign to: ${eo.optString("emp_name")}")
+                execNames.add("Handover to: ${eo.optString("emp_name")}")
                 empIds.add(eo.optInt("id", 0))
             }
         } catch (_: Exception) {}
@@ -74,6 +74,14 @@ class LeadDetailActivity : AppCompatActivity() {
 
         val etFDate = findViewById<EditText>(R.id.etFollowupDate)
         etFDate.setText(intent.getStringExtra("followup_date") ?: "")
+        val etFTime = findViewById<EditText>(R.id.etFollowupTime)
+        etFTime.setText(intent.getStringExtra("followup_time") ?: "")
+        val etSvDate = findViewById<EditText>(R.id.etSiteVisitDate)
+        etSvDate.setText(intent.getStringExtra("site_visit_date") ?: "")
+        val etBudget = findViewById<EditText>(R.id.etClientBudget)
+        etBudget.setText(intent.getStringExtra("client_budget") ?: "")
+        val etBhk = findViewById<EditText>(R.id.etPreferredBhk)
+        etBhk.setText(intent.getStringExtra("preferred_bhk") ?: "")
         val etRemark = findViewById<EditText>(R.id.etDetailRemark)
 
         findViewById<Button>(R.id.btnSaveLeadUpdate).setOnClickListener {
@@ -89,6 +97,10 @@ class LeadDetailActivity : AppCompatActivity() {
                     put("lead_priority", spPriority.selectedItem.toString())
                     put("assigned_to", selAssign)
                     put("followup_date", etFDate.text.toString().trim())
+                    put("followup_time", etFTime.text.toString().trim())
+                    put("site_visit_date", etSvDate.text.toString().trim())
+                    put("client_budget", etBudget.text.toString().trim())
+                    put("preferred_bhk", etBhk.text.toString().trim())
                     put("remark", etRemark.text.toString().trim())
                 }
                 val res = ApiClient.postJson(ApiClient.CRM_API, body)
