@@ -87,20 +87,31 @@ class WhatsAppChatActivity : AppCompatActivity() {
                         tvHeaderSub.text = contactList[idx].third
                         loadChatMessages(scrollToBottom = true)
                     }.show()
+            } else {
+                Toast.makeText(this, "Loading chats...", Toast.LENGTH_SHORT).show()
             }
         }
 
-        findViewById<Button>(R.id.btnSendWelcomeTpl).setOnClickListener { sendMessage("template", "", 0) }
+        chatAdapter = ChatAdapter(messages)
+        rvMessages.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
+        rvMessages.adapter = chatAdapter
+
+        findViewById<Button>(R.id.btnSendWelcomeTpl).setOnClickListener {
+            sendMessage("template", "", 0)
+        }
+
         findViewById<Button>(R.id.btnSendBrochureLink).setOnClickListener {
             if (kits.isEmpty()) {
-                sendMessage("text", "Hello $cName, thank you for connecting with RSB Real Estate! Please let us know a convenient time for your site visit in Pune.", 0)
-            } else {
-                val names = kits.map { it.name }.toTypedArray()
-                AlertDialog.Builder(this)
-                    .setTitle("Select Project Brochure PDF")
-                    .setItems(names) { _, which -> sendMessage("project_kit", "", kits[which].id) }
-                    .show()
+                Toast.makeText(this, "Loading projects...", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
             }
+            val names = kits.map { it.name }.toTypedArray()
+            AlertDialog.Builder(this)
+                .setTitle("Select Project Brochure PDF")
+                .setItems(names) { _, idx ->
+                    sendMessage("project_kit", "", kits[idx].id)
+                }
+                .show()
         }
 
         findViewById<Button>(R.id.btnWaSendMsg).setOnClickListener {
@@ -111,69 +122,79 @@ class WhatsAppChatActivity : AppCompatActivity() {
             }
         }
 
-        chatAdapter = ChatAdapter(messages)
-        rvMessages.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
-        rvMessages.adapter = chatAdapter
-
         loadChatMessages(scrollToBottom = true)
-    }
-
-    override fun onResume() {
-        super.onResume()
         handler.postDelayed(poller, 4000)
+
+        if (intent.getBooleanExtra("open_all_chats", false)) {
+            handler.postDelayed({
+                if (contactList.isNotEmpty()) {
+                    val labels = contactList.map { "${it.second} (${it.third})" }.toTypedArray()
+                    AlertDialog.Builder(this)
+                        .setTitle("💬 All WhatsApp Chats")
+                        .setItems(labels) { _, idx ->
+                            leadId = contactList[idx].first
+                            tvHeaderName.text = contactList[idx].second
+                            tvHeaderSub.text = contactList[idx].third
+                            loadChatMessages(scrollToBottom = true)
+                        }.show()
+                }
+            }, 900)
+        }
     }
 
-    override fun onPause() {
+    override fun onDestroy() {
         handler.removeCallbacks(poller)
-        super.onPause()
+        super.onDestroy()
     }
 
     private fun loadChatMessages(scrollToBottom: Boolean) {
         thread {
-            val url = "${ApiClient.CRM_API}?action=native_mobile_api&sub=wa_chat&lead_id=$leadId&_t=${System.currentTimeMillis()}"
-            val res = ApiClient.getJson(url)
+            val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=wa_chat&lead_id=$leadId&_t=${System.currentTimeMillis()}")
             runOnUiThread {
-                if (res.optString("status") == "success") {
-                    val cArr = res.optJSONArray("contacts")
+                if (res.optString("status") != "success") return@runOnUiThread
+
+                val leadObj = res.optJSONObject("lead")
+                if (leadObj != null) {
+                    if (leadId == 0) leadId = leadObj.optInt("id", 0)
+                    tvHeaderName.text = leadObj.optString("client_name", "Client")
+                    tvHeaderSub.text = "${leadObj.optString("masked_phone")} • ${leadObj.optString("project_name")}"
+                }
+
+                val cArr = res.optJSONArray("contacts")
+                if (cArr != null) {
                     contactList.clear()
-                    if (cArr != null) {
-                        for (i in 0 until cArr.length()) {
-                            val co = cArr.getJSONObject(i)
-                            contactList.add(Triple(co.optInt("id"), co.optString("client_name"), co.optString("masked_phone")))
-                        }
+                    for (i in 0 until cArr.length()) {
+                        val co = cArr.getJSONObject(i)
+                        contactList.add(Triple(co.optInt("id"), co.optString("client_name"), co.optString("masked_phone")))
                     }
-                    val leadObj = res.optJSONObject("lead")
-                    if (leadObj != null) {
-                        if (leadId == 0) leadId = leadObj.optInt("id", 0)
-                        tvHeaderName.text = leadObj.optString("client_name", tvHeaderName.text.toString())
-                        tvHeaderSub.text = "${leadObj.optString("masked_phone")} • ${leadObj.optString("project_name")}"
+                }
+
+                val kArr = res.optJSONArray("kits")
+                if (kArr != null && kits.isEmpty()) {
+                    for (i in 0 until kArr.length()) {
+                        val ko = kArr.getJSONObject(i)
+                        kits.add(KitItem(ko.optInt("id"), ko.optString("project_name")))
                     }
-                    val kArr = res.optJSONArray("kits")
-                    kits.clear()
-                    if (kArr != null) {
-                        for (i in 0 until kArr.length()) {
-                            val ko = kArr.getJSONObject(i)
-                            kits.add(KitItem(ko.optInt("id"), ko.optString("project_name")))
-                        }
-                    }
-                    val arr = res.optJSONArray("messages")
+                }
+
+                val mArr = res.optJSONArray("messages")
+                if (mArr != null) {
+                    val oldSize = messages.size
                     messages.clear()
-                    if (arr != null) {
-                        for (i in 0 until arr.length()) {
-                            val m = arr.getJSONObject(i)
-                            messages.add(WaMsg(
-                                id = m.optInt("id"),
-                                direction = m.optString("direction", "OUTBOUND"),
-                                senderName = m.optString("emp_name", "Advisor"),
-                                text = m.optString("message_text", ""),
-                                timeIst = m.optString("time_ist", ""),
-                                status = m.optString("delivery_status", "SENT")
-                            ))
-                        }
+                    for (i in 0 until mArr.length()) {
+                        val mo = mArr.getJSONObject(i)
+                        messages.add(WaMsg(
+                            id = mo.optInt("id"),
+                            direction = mo.optString("direction", "OUTBOUND"),
+                            senderName = mo.optString("emp_name", "Advisor"),
+                            text = mo.optString("message_text", ""),
+                            timeIst = mo.optString("time_ist", ""),
+                            status = mo.optString("delivery_status", "SENT")
+                        ))
                     }
                     chatAdapter.notifyDataSetChanged()
-                    if (scrollToBottom && messages.isNotEmpty()) {
-                        rvMessages.scrollToPosition(messages.size - 1)
+                    if (scrollToBottom || messages.size > oldSize) {
+                        if (messages.isNotEmpty()) rvMessages.scrollToPosition(messages.size - 1)
                     }
                 }
             }
@@ -221,25 +242,17 @@ class ChatAdapter(private val list: List<WaMsg>) : RecyclerView.Adapter<ChatAdap
         h.root.gravity = if (isOut) Gravity.END else Gravity.START
         h.card.setBackgroundColor(if (isOut) 0xFFD9FDD3.toInt() else 0xFFFFFFFF.toInt())
         h.tvSender.text = if (isOut) m.senderName else "Client"
+        h.tvSender.setTextColor(if (isOut) 0xFF047857.toInt() else 0xFF1D4ED8.toInt())
         h.tvBody.text = m.text
 
         if (isOut) {
             val st = m.status.uppercase()
-            val tickStr = when {
-                st == "FAILED_API" -> "  !"
-                st == "READ" -> "  ✓✓"
-                st == "DELIVERED" -> "  ✓✓"
-                else -> "  ✓"
-            }
-            val full = m.timeIst + tickStr
-            val span = SpannableString(full)
-            val tickColor = when {
-                st == "FAILED_API" -> 0xFFDC2626.toInt()
-                st == "READ" -> 0xFF0284C7.toInt()
-                else -> 0xFF64748B.toInt()
-            }
-            span.setSpan(ForegroundColorSpan(tickColor), m.timeIst.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            h.tvTime.text = span
+            val ticks = if (st == "READ" || st == "DELIVERED" || st == "SENT") " ✓✓" else " ✓"
+            val full = "${m.timeIst}$ticks"
+            val sp = SpannableString(full)
+            val tickColor = if (st == "READ") 0xFF0284C7.toInt() else 0xFF64748B.toInt()
+            sp.setSpan(ForegroundColorSpan(tickColor), m.timeIst.length, full.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            h.tvTime.text = sp
         } else {
             h.tvTime.text = m.timeIst
         }

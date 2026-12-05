@@ -46,11 +46,10 @@ class LeadDetailActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.tvDetailAvatar).text = cName.split(" ").take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "PR" }
         findViewById<TextView>(R.id.tvDetailName).text = cName
         findViewById<TextView>(R.id.tvDetailSub).text = "$source • $mPhone"
-        findViewById<TextView>(R.id.tvDetailProj).text = "🏢 $proj • $bhk • $budget"
         findViewById<TextView>(R.id.tvDetailHotPill).text = prio.substringBefore(" ")
+        findViewById<TextView>(R.id.tvDetailProj).text = "🏢 $proj • $bhk • $budget"
 
         findViewById<android.view.View>(R.id.btnDetailBack).setOnClickListener { finish() }
-
         findViewById<Button>(R.id.btnDetailCall).setOnClickListener {
             val it = Intent(this, SoftphoneActivity::class.java)
             it.putExtra("lead_id", leadId)
@@ -83,6 +82,8 @@ class LeadDetailActivity : AppCompatActivity() {
         val spPrio = findViewById<Spinner>(R.id.spDetailPriority)
         val prios = arrayOf("Hot (High Priority)", "Warm (Medium)", "Cold (Low)")
         spPrio.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, prios)
+        val pIdx = prios.indexOfFirst { it.startsWith(prio.substringBefore(" "), ignoreCase = true) }
+        if (pIdx >= 0) spPrio.setSelection(pIdx)
 
         val spAssign = findViewById<Spinner>(R.id.spDetailAssign)
         val empLabels = mutableListOf("Keep with me")
@@ -129,28 +130,31 @@ class LeadDetailActivity : AppCompatActivity() {
             }
         }
 
-        // Load Active Employees & Remarks History
+        // Load active employees & past remarks history
         thread {
-            val dRes = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=dashboard&emp_id=$empId&is_admin=1")
-            val rRes = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=lead_remarks&lead_id=$leadId")
+            val dashRes = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=dashboard&emp_id=$empId")
+            val remRes = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=lead_remarks&lead_id=$leadId")
             runOnUiThread {
-                val eArr = dRes.optJSONArray("employees")
+                val eArr = dashRes.optJSONArray("employees")
                 if (eArr != null) {
-                    empLabels.clear(); empIds.clear()
-                    empLabels.add("Keep with me"); empIds.add(0)
+                    empLabels.clear()
+                    empIds.clear()
+                    empLabels.add("Keep with me")
+                    empIds.add(0)
                     for (i in 0 until eArr.length()) {
                         val eo = eArr.getJSONObject(i)
-                        empLabels.add(eo.optString("emp_name"))
+                        empLabels.add("Handover: ${eo.optString("emp_name")}")
                         empIds.add(eo.optInt("id"))
                     }
                     spAssign.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, empLabels)
                 }
-                val rArr = rRes.optJSONArray("remarks")
+
+                val rArr = remRes.optJSONArray("remarks")
                 if (rArr != null && rArr.length() > 0) {
                     val sb = StringBuilder()
                     for (i in 0 until rArr.length()) {
                         val ro = rArr.getJSONObject(i)
-                        sb.append("• ${ro.optString("lead_status")} (${ro.optString("time_ist")})\n  ${ro.optString("remark_text")}\n\n")
+                        sb.append("• [${ro.optString("lead_status")}] ${ro.optString("remark_text")}\n   ${ro.optString("emp_name")} • ${ro.optString("time_ist")}\n\n")
                     }
                     tvHistory.text = sb.toString().trim()
                 }

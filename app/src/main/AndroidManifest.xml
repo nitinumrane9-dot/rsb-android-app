@@ -7,7 +7,9 @@
 
     <application
         android:allowBackup="true"
-        android:label="RSB Tele-CRM"
+        android:icon="@drawable/ic_rsb_launcher"
+        android:roundIcon="@drawable/ic_rsb_launcher"
+        android:label="RSB Real Estate"
         android:supportsRtl="true"
         android:theme="@style/Theme.MaterialComponents.Light.NoActionBar">
 
