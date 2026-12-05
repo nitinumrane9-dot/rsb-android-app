@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/msgBubbleRoot" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginBottom="8dp">
+    <LinearLayout android:id="@+id/msgBubbleCard" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxWidth="290dp" android:orientation="vertical" android:padding="10dp" android:background="#FFFFFF">
+        <TextView android:id="@+id/tvMsgSender" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Sender" android:textColor="#008069" android:textSize="11sp" android:textStyle="bold" />
+        <TextView android:id="@+id/tvMsgBody" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Message" android:textColor="#0F172A" android:textSize="14sp" android:layout_marginTop="2dp" />
+        <TextView android:id="@+id/tvMsgTime" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Time" android:textColor="#64748B" android:textSize="10sp" android:layout_gravity="end" android:layout_marginTop="3dp" />
+    </LinearLayout>
+</LinearLayout>

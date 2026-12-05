@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#F1F5F9">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="#00044A" android:padding="14dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <TextView android:id="@+id/tvEmpHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="👋 Executive" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
+                <TextView android:id="@+id/tvVirtualLine" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Official Line: +91 8065882821" android:textColor="#FBBF24" android:textSize="12sp" android:textStyle="bold" />
+            </LinearLayout>
+            <Button android:id="@+id/btnOpenAllWaChats" android:layout_width="wrap_content" android:layout_height="40dp" android:text="💬 WhatsApp" android:textSize="11sp" android:textStyle="bold" android:textColor="#020617" android:backgroundTint="#25D366" android:layout_marginEnd="6dp" />
+            <Button android:id="@+id/btnLogout" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Exit" android:textSize="11sp" android:textColor="#FFFFFF" android:backgroundTint="#DC2626" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#0F172A" android:padding="10dp" android:orientation="vertical" android:layout_marginEnd="6dp">
+                <TextView android:id="@+id/tvFormLeadCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#FBBF24" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Valid Leads" android:textColor="#CBD5E1" android:textSize="11sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#0F172A" android:padding="10dp" android:orientation="vertical" android:layout_marginEnd="6dp">
+                <TextView android:id="@+id/tvFollowUpCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#34D399" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Follow-Ups" android:textColor="#CBD5E1" android:textSize="11sp" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#0F172A" android:padding="10dp" android:orientation="vertical">
+                <TextView android:id="@+id/tvVisitCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#60A5FA" android:textSize="20sp" android:textStyle="bold" />
+                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Site Visits" android:textColor="#CBD5E1" android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+    <EditText android:id="@+id/etSearchLeads" android:layout_width="match_parent" android:layout_height="46dp" android:hint="🔍 Search Leads..." android:background="#FFFFFF" android:paddingHorizontal="14dp" android:layout_margin="10dp" />
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/swipeDashboard" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvLeads" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="10dp" />
+    </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+</LinearLayout>

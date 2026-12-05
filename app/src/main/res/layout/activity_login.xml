@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:padding="24dp" android:background="#020617">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="RSB REAL ESTATE CRM" android:textColor="#FBBF24" android:textSize="24sp" android:textStyle="bold" />
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="True Native Mobile Sales &amp; WhatsApp App" android:textColor="#94A3B8" android:textSize="13sp" android:layout_marginBottom="24dp" />
+    <EditText android:id="@+id/etUsername" android:layout_width="match_parent" android:layout_height="52dp" android:hint="Username (sonam / admin)" android:textColor="#FFFFFF" android:textColorHint="#64748B" android:background="#0F172A" android:padding="14dp" android:layout_marginBottom="12dp" />
+    <EditText android:id="@+id/etPassword" android:layout_width="match_parent" android:layout_height="52dp" android:hint="Password" android:textColor="#FFFFFF" android:textColorHint="#64748B" android:background="#0F172A" android:padding="14dp" android:inputType="textPassword" android:layout_marginBottom="12dp" />
+    <TextView android:id="@+id/tvLoginError" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#F87171" android:layout_marginBottom="10dp" />
+    <Button android:id="@+id/btnLogin" android:layout_width="match_parent" android:layout_height="54dp" android:text="LOGIN TO NATIVE CRM" android:textStyle="bold" android:textColor="#020617" android:backgroundTint="#10B981" />
+</LinearLayout>
