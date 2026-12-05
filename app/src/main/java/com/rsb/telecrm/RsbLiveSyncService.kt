@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationManager
 import android.media.RingtoneManager
@@ -45,7 +46,15 @@ class RsbLiveSyncService : Service() {
             .setSmallIcon(R.drawable.ic_rsb_launcher)
             .setOngoing(true)
             .build()
-        startForeground(1001, notif)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(1001, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else {
+                startForeground(1001, notif)
+            }
+        } catch (_: Exception) {
+            try { startForeground(1001, notif) } catch (_: Exception) {}
+        }
         running = true
         handler.post(syncRunnable)
     }
