@@ -1,18 +1,21 @@
 package com.rsb.realestate.crm
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -20,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONObject
+import java.net.URL
 import kotlin.concurrent.thread
 
 data class LeadItem(
@@ -32,44 +36,48 @@ data class LeadItem(
     val status: String,
     val source: String,
     val lastRemark: String,
-    val ownerName: String,
-    val timeLabel: String
+    val ownerName: String
 )
+
+data class EmpOption(val id: Int, val name: String)
 
 class DashboardActivity : AppCompatActivity() {
 
     private lateinit var swipeRefresh: SwipeRefreshLayout
-    private lateinit var screenHome: View
-    private lateinit var screenLeads: View
-    private lateinit var screenFeed: View
-
-    private lateinit var ivEmpPhoto: ImageView
-    private lateinit var tvEmpInitials: TextView
-    private lateinit var tvEmpName: TextView
+    private lateinit var layoutHomeSection: LinearLayout
+    private lateinit var layoutLeadsSection: LinearLayout
+    private lateinit var tvEmpHeader: TextView
     private lateinit var tvEmpRole: TextView
     private lateinit var tvEmpEmail: TextView
-    private lateinit var tvEmpPhone: TextView
-
-    private lateinit var tvActLeads: TextView
-    private lateinit var tvActVisits: TextView
-    private lateinit var tvActBooked: TextView
-    private lateinit var tvTileLeadsCount: TextView
-    private lateinit var tvTileFollowCount: TextView
-    private lateinit var tvTileVisitsCount: TextView
-    private lateinit var tvTileMsgCount: TextView
-
-    private lateinit var rvLeads: RecyclerView
-    private lateinit var rvFeed: RecyclerView
+    private lateinit var tvVirtualLine: TextView
+    private lateinit var ivEmpPhoto: ImageView
+    private lateinit var tvFormLeadCount: TextView
+    private lateinit var tvFollowUpCount: TextView
+    private lateinit var tvVisitCount: TextView
+    private lateinit var tvCardLeadsBig: TextView
+    private lateinit var tvCardSummaryBig: TextView
+    private lateinit var tvCardVisitsBig: TextView
+    private lateinit var recyclerView: RecyclerView
     private lateinit var etSearch: EditText
+
+    private lateinit var tabHomePill: TextView
+    private lateinit var tabLeadsPill: TextView
+    private lateinit var tabChatPill: TextView
+
+    private lateinit var chipAll: TextView
+    private lateinit var chipNew: TextView
+    private lateinit var chipFollow: TextView
+    private lateinit var chipVisit: TextView
 
     private val allLeads = mutableListOf<LeadItem>()
     private val filteredLeads = mutableListOf<LeadItem>()
-    private lateinit var leadsAdapter: LeadsAdapter
-    private lateinit var feedAdapter: FeedAdapter
+    private val empList = mutableListOf<EmpOption>()
+    private lateinit var adapter: LeadsAdapter
 
     private var empId = 0
+    private var empName = "Advisor"
     private var isAdmin = false
-    private var activeFilter = "ALL"
+    private var activeStageFilter = "ALL"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,166 +86,299 @@ class DashboardActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
         empId = prefs.getInt("emp_id", 0)
         isAdmin = prefs.getBoolean("is_admin", false)
-        val empName = prefs.getString("emp_name", "Advisor") ?: "Advisor"
-        val empRole = prefs.getString("emp_role", "Property Advisor • RSB Realty") ?: "Property Advisor"
-        val empEmail = prefs.getString("emp_email", "advisor@rsbrealty.in") ?: "advisor@rsbrealty.in"
-        val vLine = prefs.getString("virtual_line", "+91 8065882811") ?: "+91 8065882811"
-        val photoUrl = prefs.getString("photo_url", "") ?: ""
+        empName = prefs.getString("emp_name", "Advisor") ?: "Advisor"
+        val savedRole = prefs.getString("emp_role", "Property Advisor") ?: "Property Advisor"
+        val savedEmail = prefs.getString("emp_email", "") ?: ""
+        val savedLine = prefs.getString("virtual_line", "+91 8065882811") ?: "+91 8065882811"
+        val savedPhoto = prefs.getString("photo_url", "") ?: ""
 
         swipeRefresh = findViewById(R.id.swipeDashboard)
-        screenHome = findViewById(R.id.screenHomeProfile)
-        screenLeads = findViewById(R.id.screenMyLeads)
-        screenFeed = findViewById(R.id.screenLiveFeed)
-
-        ivEmpPhoto = findViewById(R.id.ivEmpPhoto)
-        tvEmpInitials = findViewById(R.id.tvEmpInitials)
-        tvEmpName = findViewById(R.id.tvEmpName)
+        layoutHomeSection = findViewById(R.id.layoutHomeSection)
+        layoutLeadsSection = findViewById(R.id.layoutLeadsSection)
+        tvEmpHeader = findViewById(R.id.tvEmpHeader)
         tvEmpRole = findViewById(R.id.tvEmpRole)
         tvEmpEmail = findViewById(R.id.tvEmpEmail)
-        tvEmpPhone = findViewById(R.id.tvEmpPhone)
-
-        tvActLeads = findViewById(R.id.tvActLeads)
-        tvActVisits = findViewById(R.id.tvActVisits)
-        tvActBooked = findViewById(R.id.tvActBooked)
-        tvTileLeadsCount = findViewById(R.id.tvTileLeadsCount)
-        tvTileFollowCount = findViewById(R.id.tvTileFollowCount)
-        tvTileVisitsCount = findViewById(R.id.tvTileVisitsCount)
-        tvTileMsgCount = findViewById(R.id.tvTileMsgCount)
-
-        rvLeads = findViewById(R.id.rvLeads)
-        rvFeed = findViewById(R.id.rvFeed)
+        tvVirtualLine = findViewById(R.id.tvVirtualLine)
+        ivEmpPhoto = findViewById(R.id.ivEmpPhoto)
+        tvFormLeadCount = findViewById(R.id.tvFormLeadCount)
+        tvFollowUpCount = findViewById(R.id.tvFollowUpCount)
+        tvVisitCount = findViewById(R.id.tvVisitCount)
+        tvCardLeadsBig = findViewById(R.id.tvCardLeadsBig)
+        tvCardSummaryBig = findViewById(R.id.tvCardSummaryBig)
+        tvCardVisitsBig = findViewById(R.id.tvCardVisitsBig)
+        recyclerView = findViewById(R.id.rvLeads)
         etSearch = findViewById(R.id.etSearchLeads)
 
-        tvEmpName.text = empName
-        tvEmpRole.text = empRole
-        tvEmpEmail.text = empEmail
-        tvEmpPhone.text = vLine
-        tvEmpInitials.text = empName.take(2).uppercase()
-        loadProfileImage(photoUrl)
+        tabHomePill = findViewById(R.id.tabHomePill)
+        tabLeadsPill = findViewById(R.id.tabLeadsPill)
+        tabChatPill = findViewById(R.id.tabChatPill)
 
-        // Pastel Tiles Click Actions
-        findViewById<View>(R.id.tileLeads).setOnClickListener { switchBottomTab(1) }
-        findViewById<View>(R.id.tileSummary).setOnClickListener { switchBottomTab(1) }
-        findViewById<View>(R.id.tileVisits).setOnClickListener {
-            activeFilter = "VISIT"
-            applyFilter()
-            switchBottomTab(1)
-        }
-        findViewById<View>(R.id.tileMessages).setOnClickListener { switchBottomTab(2) }
+        chipAll = findViewById(R.id.chipAll)
+        chipNew = findViewById(R.id.chipNew)
+        chipFollow = findViewById(R.id.chipFollow)
+        chipVisit = findViewById(R.id.chipVisit)
 
-        // Top Search & Logout
-        findViewById<View>(R.id.btnTopSearch).setOnClickListener { switchBottomTab(1) }
-        findViewById<View>(R.id.btnNavLogout).setOnClickListener {
+        tvEmpHeader.text = empName
+        tvEmpRole.text = savedRole
+        tvEmpEmail.text = savedEmail
+        tvVirtualLine.text = savedLine
+        if (savedPhoto.isNotEmpty()) loadProfileBitmap(savedPhoto)
+
+        findViewById<Button>(R.id.btnLogout).setOnClickListener {
             prefs.edit().clear().apply()
             startActivity(Intent(this, LoginActivity::class.java))
             finish()
         }
 
+        findViewById<Button>(R.id.btnAddNewLead).setOnClickListener {
+            showAddLeadDialog()
+        }
+
         // Bottom Floating Pill Tabs
-        findViewById<View>(R.id.btnNavHome).setOnClickListener { switchBottomTab(0) }
-        findViewById<View>(R.id.btnNavLeads).setOnClickListener { switchBottomTab(1) }
-        findViewById<View>(R.id.btnNavFeed).setOnClickListener { switchBottomTab(2) }
+        tabHomePill.setOnClickListener { switchMainTab(0) }
+        tabLeadsPill.setOnClickListener { switchMainTab(1) }
+        tabChatPill.setOnClickListener {
+            val intent = Intent(this, WhatsAppChatActivity::class.java)
+            intent.putExtra("lead_id", if (allLeads.isNotEmpty()) allLeads[0].id else 0)
+            intent.putExtra("client_name", if (allLeads.isNotEmpty()) allLeads[0].clientName else "Messages")
+            intent.putExtra("masked_phone", if (allLeads.isNotEmpty()) allLeads[0].maskedPhone else "+91 ••••••••")
+            startActivity(intent)
+        }
 
-        // Filter Pills on My Leads Screen
-        findViewById<TextView>(R.id.chipAll).setOnClickListener { setFilterChip("ALL") }
-        findViewById<TextView>(R.id.chipNew).setOnClickListener { setFilterChip("NEW") }
-        findViewById<TextView>(R.id.chipFollow).setOnClickListener { setFilterChip("FOLLOW") }
-        findViewById<TextView>(R.id.chipVisit).setOnClickListener { setFilterChip("VISIT") }
+        // Pastel Cards on Home Screen
+        findViewById<LinearLayout>(R.id.cardPastelLeads).setOnClickListener {
+            switchMainTab(1)
+            setStageChip("ALL")
+        }
+        findViewById<LinearLayout>(R.id.cardPastelFollow).setOnClickListener {
+            switchMainTab(1)
+            setStageChip("FOLLOW")
+        }
+        findViewById<LinearLayout>(R.id.cardPastelVisits).setOnClickListener {
+            switchMainTab(1)
+            setStageChip("VISIT")
+        }
+        findViewById<LinearLayout>(R.id.cardPastelMessages).setOnClickListener {
+            tabChatPill.performClick()
+        }
 
-        leadsAdapter = LeadsAdapter(filteredLeads,
-            onCall = { lead -> triggerCall(lead) },
-            onMessage = { lead -> openChat(lead) }
+        // Filter Chips on My Leads Screen
+        chipAll.setOnClickListener { setStageChip("ALL") }
+        chipNew.setOnClickListener { setStageChip("NEW") }
+        chipFollow.setOnClickListener { setStageChip("FOLLOW") }
+        chipVisit.setOnClickListener { setStageChip("VISIT") }
+
+        adapter = LeadsAdapter(filteredLeads,
+            onCallClick = { lead -> triggerCloudCall(lead) },
+            onWhatsAppClick = { lead ->
+                val intent = Intent(this, WhatsAppChatActivity::class.java)
+                intent.putExtra("lead_id", lead.id)
+                intent.putExtra("client_name", lead.clientName)
+                intent.putExtra("masked_phone", lead.maskedPhone)
+                startActivity(intent)
+            },
+            onManageClick = { lead -> showManageLeadDialog(lead) }
         )
-        rvLeads.layoutManager = LinearLayoutManager(this)
-        rvLeads.adapter = leadsAdapter
 
-        feedAdapter = FeedAdapter(allLeads,
-            onCall = { lead -> triggerCall(lead) },
-            onMessage = { lead -> openChat(lead) }
-        )
-        rvFeed.layoutManager = LinearLayoutManager(this)
-        rvFeed.adapter = feedAdapter
+        recyclerView.layoutManager = LinearLayoutManager(this)
+        recyclerView.adapter = adapter
 
         etSearch.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) { applyFilter() }
+            override fun afterTextChanged(s: Editable?) { applySearchFilter() }
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
 
         swipeRefresh.setOnRefreshListener { loadDashboardData() }
-        switchBottomTab(0)
+        switchMainTab(0)
         loadDashboardData()
     }
 
-    private fun loadProfileImage(url: String) {
-        if (url.isBlank()) return
+    private fun switchMainTab(idx: Int) {
+        if (idx == 0) {
+            layoutHomeSection.visibility = View.VISIBLE
+            layoutLeadsSection.visibility = View.GONE
+            tabHomePill.setBackgroundResource(R.drawable.bg_pill_active)
+            tabHomePill.setTextColor(0xFF111827.toInt())
+            tabLeadsPill.setBackgroundColor(0x00000000)
+            tabLeadsPill.setTextColor(0xFFFFFFFF.toInt())
+        } else {
+            layoutHomeSection.visibility = View.GONE
+            layoutLeadsSection.visibility = View.VISIBLE
+            tabLeadsPill.setBackgroundResource(R.drawable.bg_pill_active)
+            tabLeadsPill.setTextColor(0xFF111827.toInt())
+            tabHomePill.setBackgroundColor(0x00000000)
+            tabHomePill.setTextColor(0xFFFFFFFF.toInt())
+        }
+    }
+
+    private fun setStageChip(stage: String) {
+        activeStageFilter = stage
+        val chips = mapOf("ALL" to chipAll, "NEW" to chipNew, "FOLLOW" to chipFollow, "VISIT" to chipVisit)
+        chips.forEach { (k, tv) ->
+            if (k == stage) {
+                tv.setBackgroundResource(R.drawable.bg_chip_dark)
+                tv.setTextColor(0xFFFFFFFF.toInt())
+            } else {
+                tv.setBackgroundResource(R.drawable.bg_chip_light)
+                tv.setTextColor(0xFF1E293B.toInt())
+            }
+        }
+        applySearchFilter()
+    }
+
+    private fun loadProfileBitmap(urlStr: String) {
         thread {
-            val bmp = ApiClient.downloadBitmap(url)
-            if (bmp != null) {
-                runOnUiThread {
-                    ivEmpPhoto.setImageBitmap(bmp)
-                    ivEmpPhoto.visibility = View.VISIBLE
-                    tvEmpInitials.visibility = View.GONE
+            try {
+                val bmp = BitmapFactory.decodeStream(URL(urlStr).openStream())
+                if (bmp != null) {
+                    runOnUiThread { ivEmpPhoto.setImageBitmap(bmp) }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun showManageLeadDialog(lead: LeadItem) {
+        val stages = arrayOf(
+            "New Lead",
+            "Ringing / Not Picked",
+            "Call Connected - Follow-up",
+            "Interested - Hot Lead",
+            "Qualified - Assigned to Sales",
+            "Site Visit Scheduled",
+            "Site Visit Done",
+            "Negotiation / Cost Sheet Shared",
+            "Booked / Closed Won",
+            "Not Interested / Lost",
+            "Invalid / Wrong Number"
+        )
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+        }
+
+        val lblStage = TextView(this).apply { text = "Update Lead Status / Stage:" }
+        val spStage = Spinner(this)
+        spStage.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, stages)
+        val curIdx = stages.indexOfFirst { it.equals(lead.status, ignoreCase = true) }
+        if (curIdx >= 0) spStage.setSelection(curIdx)
+
+        val lblAssign = TextView(this).apply {
+            text = "Assign / Transfer to Team Member:"
+            setPadding(0, 24, 0, 4)
+        }
+        val spAssign = Spinner(this)
+        val empOptions = mutableListOf(EmpOption(0, "-- Keep Current (${lead.ownerName}) --"))
+        empOptions.addAll(empList)
+        spAssign.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, empOptions.map { it.name })
+
+        val etDate = EditText(this).apply {
+            hint = "Next Follow-up Date (YYYY-MM-DD)"
+        }
+        val etRemark = EditText(this).apply {
+            hint = "Enter call / site visit remark..."
+            setText(lead.lastRemark)
+        }
+
+        container.addView(lblStage)
+        container.addView(spStage)
+        container.addView(lblAssign)
+        container.addView(spAssign)
+        container.addView(etDate)
+        container.addView(etRemark)
+
+        AlertDialog.Builder(this)
+            .setTitle("Update Lead: ${lead.clientName}")
+            .setView(container)
+            .setPositiveButton("Save Updates") { _, _ ->
+                val chosenStage = stages[spStage.selectedItemPosition]
+                val chosenEmpId = empOptions[spAssign.selectedItemPosition].id
+                val fDate = etDate.text.toString().trim()
+                val rem = etRemark.text.toString().trim()
+
+                Toast.makeText(this, "Updating lead...", Toast.LENGTH_SHORT).show()
+                thread {
+                    val payload = JSONObject()
+                        .put("action", "native_mobile_api")
+                        .put("sub", "update_lead")
+                        .put("lead_id", lead.id)
+                        .put("emp_id", empId)
+                        .put("emp_name", empName)
+                        .put("lead_status", chosenStage)
+                        .put("assigned_to", chosenEmpId)
+                        .put("followup_date", fDate)
+                        .put("remark", rem)
+                    val res = ApiClient.postJson(ApiClient.CRM_API, payload)
+                    runOnUiThread {
+                        Toast.makeText(this, res.optString("message", "Lead updated!"), Toast.LENGTH_SHORT).show()
+                        loadDashboardData()
+                    }
                 }
             }
-        }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
-    private fun switchBottomTab(idx: Int) {
-        screenHome.visibility = if (idx == 0) View.VISIBLE else View.GONE
-        screenLeads.visibility = if (idx == 1) View.VISIBLE else View.GONE
-        screenFeed.visibility = if (idx == 2) View.VISIBLE else View.GONE
+    private fun showAddLeadDialog() {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 32, 48, 16)
+        }
+        val etName = EditText(this).apply { hint = "Client Full Name *" }
+        val etPhone = EditText(this).apply { hint = "10-Digit Mobile Number *" }
+        val etProj = EditText(this).apply { hint = "Project Name (e.g. Upper Kharadi)" }
+        val etBhk = EditText(this).apply { hint = "Configuration (e.g. 2 BHK / 3 BHK)" }
 
-        val nav0 = findViewById<TextView>(R.id.btnNavHome)
-        val nav1 = findViewById<TextView>(R.id.btnNavLeads)
-        val nav2 = findViewById<TextView>(R.id.btnNavFeed)
+        container.addView(etName)
+        container.addView(etPhone)
+        container.addView(etProj)
+        container.addView(etBhk)
 
-        listOf(nav0, nav1, nav2).forEachIndexed { i, tv ->
-            if (i == idx) {
-                tv.setBackgroundResource(R.drawable.bg_nav_active_circle)
-                tv.setTextColor(Color.parseColor("#111827"))
-            } else {
-                tv.setBackgroundColor(Color.TRANSPARENT)
-                tv.setTextColor(Color.parseColor("#E5E7EB"))
+        AlertDialog.Builder(this)
+            .setTitle("Add New Client Lead")
+            .setView(container)
+            .setPositiveButton("Save Lead") { _, _ ->
+                thread {
+                    val payload = JSONObject()
+                        .put("action", "native_mobile_api")
+                        .put("sub", "add_lead")
+                        .put("client_name", etName.text.toString().trim())
+                        .put("phone", etPhone.text.toString().trim())
+                        .put("project_name", etProj.text.toString().trim().ifEmpty { "Upper Kharadi" })
+                        .put("bhk", etBhk.text.toString().trim().ifEmpty { "2 BHK" })
+                        .put("emp_id", empId)
+                    val res = ApiClient.postJson(ApiClient.CRM_API, payload)
+                    runOnUiThread {
+                        Toast.makeText(this, res.optString("message", "Saved"), Toast.LENGTH_SHORT).show()
+                        loadDashboardData()
+                    }
+                }
             }
-        }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
-    private fun setFilterChip(f: String) {
-        activeFilter = f
-        val chips = mapOf(
-            "ALL" to findViewById<TextView>(R.id.chipAll),
-            "NEW" to findViewById<TextView>(R.id.chipNew),
-            "FOLLOW" to findViewById<TextView>(R.id.chipFollow),
-            "VISIT" to findViewById<TextView>(R.id.chipVisit)
-        )
-        chips.forEach { (key, tv) ->
-            if (key == f) {
-                tv.setBackgroundColor(Color.parseColor("#1E2225"))
-                tv.setTextColor(Color.WHITE)
-            } else {
-                tv.setBackgroundColor(Color.WHITE)
-                tv.setTextColor(Color.parseColor("#334155"))
-            }
-        }
-        applyFilter()
-    }
-
-    private fun applyFilter() {
+    private fun applySearchFilter() {
         val q = etSearch.text.toString().trim().lowercase()
         filteredLeads.clear()
-        filteredLeads.addAll(allLeads.filter { item ->
-            val st = item.status.lowercase()
-            val matchTab = when (activeFilter) {
-                "NEW" -> st.contains("new")
-                "FOLLOW" -> st.contains("follow") || st.contains("hot")
-                "VISIT" -> st.contains("visit")
+        for (item in allLeads) {
+            val stLow = item.status.lowercase()
+            val stageMatch = when (activeStageFilter) {
+                "NEW" -> stLow.contains("new")
+                "FOLLOW" -> stLow.contains("follow") || stLow.contains("hot") || stLow.contains("ringing")
+                "VISIT" -> stLow.contains("visit") || stLow.contains("booked")
                 else -> true
             }
-            val matchQ = q.isEmpty() || item.clientName.lowercase().contains(q) || item.projectName.lowercase().contains(q)
-            matchTab && matchQ
-        })
-        leadsAdapter.notifyDataSetChanged()
+            val textMatch = q.isEmpty() ||
+                item.clientName.lowercase().contains(q) ||
+                item.projectName.lowercase().contains(q) ||
+                stLow.contains(q) ||
+                item.ownerName.lowercase().contains(q)
+
+            if (stageMatch && textMatch) filteredLeads.add(item)
+        }
+        adapter.notifyDataSetChanged()
     }
 
     private fun loadDashboardData() {
@@ -249,26 +390,30 @@ class DashboardActivity : AppCompatActivity() {
                 swipeRefresh.isRefreshing = false
                 if (res.optString("status") == "success") {
                     val vLine = res.optString("virtual_line", "")
-                    if (vLine.isNotEmpty()) tvEmpPhone.text = vLine
+                    if (vLine.isNotEmpty()) tvVirtualLine.text = vLine
                     val pUrl = res.optString("photo_url", "")
-                    if (pUrl.isNotEmpty()) loadProfileImage(pUrl)
+                    if (pUrl.isNotEmpty()) loadProfileBitmap(pUrl)
 
-                    res.optJSONObject("stats")?.let { st ->
-                        val vLeads = st.optInt("valid_leads", 0)
-                        val fUps   = st.optInt("follow_ups", 0)
-                        val visits = st.optInt("site_visits", 0)
-                        val booked = st.optInt("booked", 0)
-
-                        tvActLeads.text = vLeads.toString()
-                        tvActVisits.text = visits.toString()
-                        tvActBooked.text = booked.toString()
-
-                        tvTileLeadsCount.text = vLeads.toString()
-                        tvTileFollowCount.text = fUps.toString()
-                        tvTileVisitsCount.text = visits.toString()
-                        tvTileMsgCount.text = vLeads.toString()
+                    val stats = res.optJSONObject("stats")
+                    if (stats != null) {
+                        val vCnt = stats.optInt("valid_leads", 0).toString()
+                        val fCnt = stats.optInt("follow_ups", 0).toString()
+                        val sCnt = stats.optInt("site_visits", 0).toString()
+                        tvFormLeadCount.text = vCnt
+                        tvFollowUpCount.text = fCnt
+                        tvVisitCount.text = sCnt
+                        tvCardLeadsBig.text = vCnt
+                        tvCardSummaryBig.text = fCnt
+                        tvCardVisitsBig.text = sCnt
                     }
-
+                    val eArr = res.optJSONArray("employees")
+                    empList.clear()
+                    if (eArr != null) {
+                        for (i in 0 until eArr.length()) {
+                            val eo = eArr.getJSONObject(i)
+                            empList.add(EmpOption(eo.optInt("id"), eo.optString("emp_name")))
+                        }
+                    }
                     val arr = res.optJSONArray("leads")
                     allLeads.clear()
                     if (arr != null) {
@@ -276,28 +421,26 @@ class DashboardActivity : AppCompatActivity() {
                             val o = arr.getJSONObject(i)
                             allLeads.add(LeadItem(
                                 id = o.optInt("id"),
-                                clientName = o.optString("client_name", "Valued Client"),
+                                clientName = o.optString("client_name", "Valued Buyer"),
                                 maskedPhone = o.optString("masked_phone", "+91 ••••••••"),
                                 projectName = o.optString("project_name", "Upper Kharadi"),
-                                bhk = o.optString("bhk", "2 & 3 BHK"),
+                                bhk = o.optString("bhk", "2/3 BHK"),
                                 budget = o.optString("budget", ""),
                                 status = o.optString("status", "New Lead"),
                                 source = o.optString("source", "Lead Form"),
                                 lastRemark = o.optString("last_remark", ""),
-                                ownerName = o.optString("owner_name", ""),
-                                timeLabel = o.optString("time_label", "Today")
+                                ownerName = o.optString("owner_name", "")
                             ))
                         }
                     }
-                    applyFilter()
-                    feedAdapter.notifyDataSetChanged()
+                    applySearchFilter()
                 }
             }
         }
     }
 
-    private fun triggerCall(lead: LeadItem) {
-        Toast.makeText(this, "Connecting call to ${lead.clientName}...", Toast.LENGTH_SHORT).show()
+    private fun triggerCloudCall(lead: LeadItem) {
+        Toast.makeText(this, "Connecting Official Line to ${lead.clientName}...", Toast.LENGTH_SHORT).show()
         thread {
             val payload = JSONObject()
                 .put("action", "native_mobile_api")
@@ -306,85 +449,47 @@ class DashboardActivity : AppCompatActivity() {
                 .put("emp_id", empId)
             val res = ApiClient.postJson(ApiClient.CRM_API, payload)
             runOnUiThread {
-                Toast.makeText(this, res.optString("message", "Call ringing on your phone"), Toast.LENGTH_LONG).show()
+                Toast.makeText(this, res.optString("message", "Call Ringing on your mobile!"), Toast.LENGTH_LONG).show()
             }
         }
-    }
-
-    private fun openChat(lead: LeadItem) {
-        val intent = Intent(this, WhatsAppChatActivity::class.java)
-        intent.putExtra("lead_id", lead.id)
-        intent.putExtra("client_name", lead.clientName)
-        intent.putExtra("masked_phone", lead.maskedPhone)
-        startActivity(intent)
     }
 }
 
 class LeadsAdapter(
     private val items: List<LeadItem>,
-    private val onCall: (LeadItem) -> Unit,
-    private val onMessage: (LeadItem) -> Unit
+    private val onCallClick: (LeadItem) -> Unit,
+    private val onWhatsAppClick: (LeadItem) -> Unit,
+    private val onManageClick: (LeadItem) -> Unit
 ) : RecyclerView.Adapter<LeadsAdapter.VH>() {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
-        val tvBadge: TextView = v.findViewById(R.id.tvPropertyTag)
-        val tvBudget: TextView = v.findViewById(R.id.tvPropertyPrice)
-        val tvProject: TextView = v.findViewById(R.id.tvPropertyTitle)
-        val tvClient: TextView = v.findViewById(R.id.tvPropertyClient)
-        val tvStatus: TextView = v.findViewById(R.id.tvPropertyStatus)
-        val btnCall: Button = v.findViewById(R.id.btnPropCall)
-        val btnChat: Button = v.findViewById(R.id.btnPropChat)
+        val tvName: TextView = v.findViewById(R.id.tvCardClientName)
+        val tvStatus: TextView = v.findViewById(R.id.tvCardStatus)
+        val tvProject: TextView = v.findViewById(R.id.tvCardProject)
+        val tvPhone: TextView = v.findViewById(R.id.tvCardMaskedPhone)
+        val tvRemark: TextView = v.findViewById(R.id.tvCardRemark)
+        val btnCall: Button = v.findViewById(R.id.btnCardCall)
+        val btnWa: Button = v.findViewById(R.id.btnCardWhatsApp)
+        val btnManage: Button = v.findViewById(R.id.btnCardManage)
     }
 
-    override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
-        return VH(LayoutInflater.from(parentContext(p)).inflate(R.layout.item_lead_card, p, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val view = LayoutInflater.from(parent.context).inflate(R.layout.item_lead_card, parent, false)
+        return VH(view)
     }
 
-    private fun parentContext(p: ViewGroup) = p.context
     override fun getItemCount(): Int = items.size
 
     override fun onBindViewHolder(h: VH, pos: Int) {
         val item = items[pos]
-        h.tvBadge.text = item.bhk
-        h.tvBudget.text = if (item.budget.isNotEmpty()) item.budget else item.projectName
-        h.tvProject.text = item.clientName
-        h.tvClient.text = "${item.projectName} • ${item.maskedPhone}"
-        h.tvStatus.text = item.status
-        h.btnCall.setOnClickListener { onCall(item) }
-        h.btnChat.setOnClickListener { onMessage(item) }
-    }
-}
-
-class FeedAdapter(
-    private val items: List<LeadItem>,
-    private val onCall: (LeadItem) -> Unit,
-    private val onMessage: (LeadItem) -> Unit
-) : RecyclerView.Adapter<FeedAdapter.FVH>() {
-
-    class FVH(v: View) : RecyclerView.ViewHolder(v) {
-        val tvTime: TextView = v.findViewById(R.id.tvFeedTime)
-        val tvAvatar: TextView = v.findViewById(R.id.tvFeedAvatar)
-        val tvName: TextView = v.findViewById(R.id.tvFeedName)
-        val tvNote: TextView = v.findViewById(R.id.tvFeedNote)
-        val tvTag: TextView = v.findViewById(R.id.tvFeedTag)
-        val btnCall: TextView = v.findViewById(R.id.btnFeedCall)
-        val btnMsg: TextView = v.findViewById(R.id.btnFeedMsg)
-    }
-
-    override fun onCreateViewHolder(p: ViewGroup, t: Int): FVH {
-        return FVH(LayoutInflater.from(p.context).inflate(R.layout.item_feed_row, p, false))
-    }
-
-    override fun getItemCount(): Int = items.size
-
-    override fun onBindViewHolder(h: FVH, pos: Int) {
-        val item = items[pos]
-        h.tvTime.text = item.timeLabel
-        h.tvAvatar.text = item.clientName.take(2).uppercase()
         h.tvName.text = item.clientName
-        h.tvNote.text = item.lastRemark.ifEmpty { item.projectName }
-        h.tvTag.text = item.status
-        h.btnCall.setOnClickListener { onCall(item) }
-        h.btnMsg.setOnClickListener { onMessage(item) }
+        h.tvStatus.text = item.status
+        h.tvProject.text = "${item.projectName} • ${item.bhk}"
+        h.tvPhone.text = "${item.maskedPhone}  •  ${item.ownerName}"
+        h.tvRemark.text = item.lastRemark
+        h.tvStatus.setOnClickListener { onManageClick(item) }
+        h.btnCall.setOnClickListener { onCallClick(item) }
+        h.btnWa.setOnClickListener { onWhatsAppClick(item) }
+        h.btnManage.setOnClickListener { onManageClick(item) }
     }
 }

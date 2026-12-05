@@ -4,15 +4,16 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
-    android:padding="28dp"
-    android:background="#F5F6F8">
+    android:background="#F3F4F6"
+    android:padding="24dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="@drawable/bg_card_white"
-        android:padding="24dp">
+        android:background="#FFFFFF"
+        android:padding="28dp"
+        android:elevation="4dp">
 
         <TextView
             android:layout_width="wrap_content"
@@ -44,13 +45,13 @@
             android:id="@+id/etUsername"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:hint="Enter your username"
+            android:hint="Enter username"
             android:textColor="#111827"
             android:textColorHint="#9CA3AF"
-            android:background="@drawable/bg_input_soft"
-            android:paddingHorizontal="14dp"
-            android:inputType="text"
-            android:layout_marginBottom="14dp" />
+            android:background="#F9FAFB"
+            android:paddingHorizontal="16dp"
+            android:inputType="textEmailAddress"
+            android:layout_marginBottom="16dp" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -65,13 +66,13 @@
             android:id="@+id/etPassword"
             android:layout_width="match_parent"
             android:layout_height="50dp"
-            android:hint="Enter your password"
+            android:hint="Enter password"
             android:textColor="#111827"
             android:textColorHint="#9CA3AF"
-            android:background="@drawable/bg_input_soft"
-            android:paddingHorizontal="14dp"
+            android:background="#F9FAFB"
+            android:paddingHorizontal="16dp"
             android:inputType="textPassword"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginBottom="16dp" />
 
         <TextView
             android:id="@+id/tvLoginError"
@@ -79,7 +80,8 @@
             android:layout_height="wrap_content"
             android:textColor="#DC2626"
             android:textSize="12sp"
-            android:layout_marginBottom="10dp" />
+            android:visibility="gone"
+            android:layout_marginBottom="12dp" />
 
         <Button
             android:id="@+id/btnLogin"
@@ -87,9 +89,9 @@
             android:layout_height="52dp"
             android:text="Sign In"
             android:textAllCaps="false"
+            android:textColor="#FFFFFF"
             android:textStyle="bold"
             android:textSize="15sp"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#1E2225" />
+            android:backgroundTint="#1F2937" />
     </LinearLayout>
 </LinearLayout>

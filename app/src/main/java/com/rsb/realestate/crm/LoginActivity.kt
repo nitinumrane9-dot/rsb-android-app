@@ -3,6 +3,7 @@ package com.rsb.realestate.crm
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -15,7 +16,7 @@ class LoginActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("logged_in", false)) {
+        if (prefs.getBoolean("is_logged_in", false)) {
             startActivity(Intent(this, DashboardActivity::class.java))
             finish()
             return
@@ -25,19 +26,21 @@ class LoginActivity : AppCompatActivity() {
 
         val etUser = findViewById<EditText>(R.id.etUsername)
         val etPass = findViewById<EditText>(R.id.etPassword)
-        val tvErr  = findViewById<TextView>(R.id.tvLoginError)
-        val btnIn  = findViewById<Button>(R.id.btnLogin)
+        val btnLogin = findViewById<Button>(R.id.btnLogin)
+        val tvError = findViewById<TextView>(R.id.tvLoginError)
 
-        btnIn.setOnClickListener {
+        btnLogin.setOnClickListener {
             val u = etUser.text.toString().trim()
             val p = etPass.text.toString().trim()
             if (u.isEmpty() || p.isEmpty()) {
-                tvErr.text = "Please enter your username and password"
+                tvError.visibility = View.VISIBLE
+                tvError.text = "Please enter your username and password"
                 return@setOnClickListener
             }
-            btnIn.isEnabled = false
-            btnIn.text = "Signing In..."
-            tvErr.text = ""
+
+            btnLogin.isEnabled = false
+            btnLogin.text = "Signing in..."
+            tvError.visibility = View.GONE
 
             thread {
                 val payload = JSONObject()
@@ -46,25 +49,28 @@ class LoginActivity : AppCompatActivity() {
                     .put("username", u)
                     .put("password", p)
                 val res = ApiClient.postJson(ApiClient.CRM_API, payload)
+
                 runOnUiThread {
-                    btnIn.isEnabled = true
-                    btnIn.text = "Sign In"
+                    btnLogin.isEnabled = true
+                    btnLogin.text = "Sign In"
                     if (res.optString("status") == "success") {
-                        val user = res.getJSONObject("user")
+                        val user = res.optJSONObject("user") ?: JSONObject()
                         prefs.edit()
-                            .putBoolean("logged_in", true)
+                            .putBoolean("is_logged_in", true)
                             .putInt("emp_id", user.optInt("id", 0))
                             .putBoolean("is_admin", user.optBoolean("is_admin", false))
                             .putString("emp_name", user.optString("name", "Advisor"))
                             .putString("emp_role", user.optString("role", "Property Advisor"))
-                            .putString("emp_email", user.optString("email", "advisor@rsbrealty.in"))
+                            .putString("emp_email", user.optString("email", ""))
                             .putString("virtual_line", user.optString("virtual_line", "+91 8065882811"))
                             .putString("photo_url", user.optString("photo_url", ""))
                             .apply()
+
                         startActivity(Intent(this, DashboardActivity::class.java))
                         finish()
                     } else {
-                        tvErr.text = res.optString("message", "Unable to sign in. Please try again.")
+                        tvError.visibility = View.VISIBLE
+                        tvError.text = res.optString("message", "Invalid credentials")
                     }
                 }
             }

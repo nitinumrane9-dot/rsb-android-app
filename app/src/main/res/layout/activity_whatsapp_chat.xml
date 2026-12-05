@@ -9,14 +9,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:background="#1E2225"
-        android:padding="12dp">
+        android:background="#1F2937"
+        android:padding="12dp"
+        android:gravity="center_vertical">
 
         <Button
             android:id="@+id/btnWaBack"
             android:layout_width="wrap_content"
-            android:layout_height="38dp"
+            android:layout_height="40dp"
             android:text="← Back"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
@@ -36,8 +36,8 @@
                 android:layout_height="wrap_content"
                 android:text="Client Name"
                 android:textColor="#FFFFFF"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:textSize="15sp" />
 
             <TextView
                 android:id="@+id/tvWaChatSub"
@@ -63,10 +63,10 @@
             android:layout_weight="1"
             android:text="Welcome Greeting"
             android:textAllCaps="false"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:textColor="#111827"
-            android:backgroundTint="#DDF69A"
+            android:backgroundTint="#D9F99D"
             android:layout_marginEnd="6dp" />
 
         <Button
@@ -74,12 +74,12 @@
             android:layout_width="0dp"
             android:layout_height="38dp"
             android:layout_weight="1"
-            android:text="Share Project Info"
+            android:text="Send Brochure PDF"
             android:textAllCaps="false"
-            android:textSize="12sp"
+            android:textSize="11sp"
             android:textStyle="bold"
             android:textColor="#111827"
-            android:backgroundTint="#AEEAD3" />
+            android:backgroundTint="#A7F3D0" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
@@ -87,33 +87,36 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:padding="10dp" />
+        android:padding="12dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:background="#F3F4F6"
-        android:padding="8dp">
+        android:background="#FFFFFF"
+        android:padding="8dp"
+        android:gravity="center_vertical">
 
         <EditText
             android:id="@+id/etWaMessageBox"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="44dp"
             android:layout_weight="1"
             android:hint="Write a message..."
-            android:background="@drawable/bg_input_soft"
-            android:paddingHorizontal="14dp"
+            android:textColor="#111827"
+            android:background="#F3F4F6"
+            android:paddingHorizontal="16dp"
+            android:textSize="13sp"
             android:layout_marginEnd="8dp" />
 
         <Button
             android:id="@+id/btnWaSendMsg"
-            android:layout_width="wrap_content"
-            android:layout_height="46dp"
+            android:layout_width="76dp"
+            android:layout_height="44dp"
             android:text="Send"
             android:textAllCaps="false"
-            android:textStyle="bold"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#1E2225" />
+            android:textStyle="bold"
+            android:backgroundTint="#1F2937" />
     </LinearLayout>
 </LinearLayout>
