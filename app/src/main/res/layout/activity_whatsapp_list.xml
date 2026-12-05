@@ -7,105 +7,103 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="56dp"
+        android:layout_height="wrap_content"
         android:background="#075E54"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="14dp"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/btnBackWaList"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:gravity="center"
-            android:text="‹"
-            android:textColor="#FFFFFF"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="WhatsApp"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            android:textSize="20sp"
-            android:paddingStart="8dp" />
-        <TextView
-            android:id="@+id/btnWaTeamShortcut"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:gravity="center"
-            android:paddingHorizontal="12dp"
-            android:background="@drawable/bg_pill_gold"
-            android:text="Team Groups"
-            android:textColor="#111834"
-            android:textStyle="bold"
-            android:textSize="11sp" />
-    </LinearLayout>
+        android:orientation="vertical"
+        android:paddingTop="12dp">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:background="#075E54"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/tabWaCalls"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="CALLS"
-            android:textColor="#A7F3D0"
-            android:textStyle="bold"
-            android:textSize="13sp" />
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:orientation="vertical">
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="10dp">
             <TextView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
+                android:id="@+id/btnBackWaList"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:gravity="center"
+                android:text="‹"
+                android:textColor="#FFFFFF"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="WhatsApp"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:textSize="19sp"
+                android:paddingStart="8dp" />
+            <TextView
+                android:id="@+id/btnOpenTeamFromWa"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Team Group"
+                android:textColor="#075E54"
+                android:background="@drawable/bg_pill_white"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:textStyle="bold"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/etSearchWaContacts"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginHorizontal="14dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/bg_pill_white"
+            android:hint="🔍  Search client name or number..."
+            android:paddingHorizontal="16dp"
+            android:textColor="#111834"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:orientation="horizontal">
+            <TextView
+                android:id="@+id/tabWaCalls"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="CALLS"
+                android:textColor="#A7F3D0"
+                android:textStyle="bold"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tabWaChats"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:gravity="center"
                 android:text="CHATS"
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
-                android:textSize="13sp" />
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="3dp"
-                android:background="#FFFFFF" />
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tabWaStaff"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:text="STAFF"
+                android:textColor="#A7F3D0"
+                android:textStyle="bold"
+                android:textSize="12sp" />
         </LinearLayout>
-        <TextView
-            android:id="@+id/tabWaContacts"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="STAFF"
-            android:textColor="#A7F3D0"
-            android:textStyle="bold"
-            android:textSize="13sp" />
     </LinearLayout>
-
-    <EditText
-        android:id="@+id/etSearchWaChats"
-        android:layout_width="match_parent"
-        android:layout_height="44dp"
-        android:layout_margin="10dp"
-        android:background="@drawable/bg_pill_soft"
-        android:hint="🔍  Search client name or masked number..."
-        android:paddingHorizontal="16dp"
-        android:textColor="#111834"
-        android:textSize="13sp" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
         <LinearLayout
-            android:id="@+id/layoutWaChatRows"
+            android:id="@+id/layoutWaContactsList"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical" />

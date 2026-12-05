@@ -113,13 +113,8 @@ class TeamHubActivity : AppCompatActivity() {
             phones.add(p.optString("emp_phone", ""))
         }
 
-        if (items.isEmpty()) {
-            Toast.makeText(this, "Loading team members...", Toast.LENGTH_SHORT).show()
-            return
-        }
-
         AlertDialog.Builder(this)
-            .setTitle("Select Group or Colleague")
+            .setTitle("Select Group or Staff Member")
             .setItems(items.toTypedArray()) { _, which ->
                 if (types[which] == "GROUP") {
                     activeGroupId = ids[which]
@@ -142,9 +137,9 @@ class TeamHubActivity : AppCompatActivity() {
     }
 
     private fun showCreateGroupDialog() {
-        val etName = EditText(this).apply { hint = "Enter New Group Name (e.g. Kharadi Sales Team)" }
+        val etName = EditText(this).apply { hint = "Enter New Group Name" }
         AlertDialog.Builder(this)
-            .setTitle("Create New Team WhatsApp Group")
+            .setTitle("Create New Team Group")
             .setView(etName)
             .setPositiveButton("Create") { _, _ ->
                 val gName = etName.text.toString().trim()
@@ -174,7 +169,6 @@ class TeamHubActivity : AppCompatActivity() {
 
     private fun callSelectedColleague() {
         if (activePeerId <= 0) return
-        Toast.makeText(this, "Connecting call to colleague...", Toast.LENGTH_SHORT).show()
         thread {
             val body = JSONObject().apply {
                 put("action", "native_mobile_api")

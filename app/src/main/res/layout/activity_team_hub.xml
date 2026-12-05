@@ -27,7 +27,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingHorizontal="8dp">
+            android:paddingHorizontal="10dp">
             <TextView
                 android:id="@+id/tvTeamChatTitle"
                 android:layout_width="wrap_content"
@@ -49,6 +49,7 @@
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:text="Call"
+            android:textAllCaps="false"
             android:textColor="#111834"
             android:textStyle="bold"
             android:visibility="gone"
@@ -59,14 +60,16 @@
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:text="Staff"
+            android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#1E293B"
+            android:backgroundTint="#0F766E"
             android:layout_marginEnd="4dp" />
         <Button
             android:id="@+id/btnNewTeamGroup"
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:text="+ Group"
+            android:textAllCaps="false"
             android:textColor="#111834"
             android:backgroundTint="#F5B841" />
     </LinearLayout>
@@ -107,7 +110,8 @@
             android:layout_height="46dp"
             android:layout_marginStart="8dp"
             android:text="Send"
+            android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#111834" />
+            android:backgroundTint="#00A884" />
     </LinearLayout>
 </LinearLayout>

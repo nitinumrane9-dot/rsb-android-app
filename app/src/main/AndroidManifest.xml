@@ -35,11 +35,13 @@
             android:name=".SoftphoneActivity"
             android:exported="false"
             android:theme="@style/Theme.RSBTeleCRM.Dark" />
-        <activity android:name=".WhatsAppListActivity" android:exported="false" />
-        <activity android:name=".WhatsAppChatActivity" android:exported="false" />
-        <activity android:name=".TeamHubActivity" android:exported="false" />
         <activity android:name=".CallHistoryActivity" android:exported="false" />
         <activity android:name=".NotificationsActivity" android:exported="false" />
+        <activity android:name=".WhatsAppListActivity" android:exported="false" />
+        <activity android:name=".WhatsAppChatActivity" android:exported="false" />
         <activity android:name=".StaffDirectoryActivity" android:exported="false" />
+        <activity android:name=".TeamHubActivity" android:exported="false" />
+        <activity android:name=".LiveMapActivity" android:exported="false" />
+        <activity android:name=".AdminWebPortalActivity" android:exported="false" />
     </application>
 </manifest>

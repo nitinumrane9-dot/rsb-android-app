@@ -16,10 +16,9 @@
             android:id="@+id/btnBackWa"
             android:layout_width="38dp"
             android:layout_height="38dp"
-            android:background="@drawable/bg_circle_dark"
             android:gravity="center"
             android:text="‹"
-            android:textSize="22sp"
+            android:textSize="24sp"
             android:textStyle="bold"
             android:textColor="#FFFFFF" />
         <LinearLayout
@@ -27,7 +26,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingHorizontal="10dp">
+            android:paddingHorizontal="8dp">
             <TextView
                 android:id="@+id/tvWaHeaderName"
                 android:layout_width="wrap_content"
@@ -41,7 +40,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+91 ••••••••"
-                android:textColor="#A7F3D0"
+                android:textColor="#D1FAE5"
                 android:textSize="11sp" />
         </LinearLayout>
         <Button
@@ -52,7 +51,7 @@
             android:textAllCaps="false"
             android:textColor="#111834"
             android:textStyle="bold"
-            android:backgroundTint="#F5B841" />
+            android:background="@drawable/bg_pill_gold" />
     </LinearLayout>
 
     <LinearLayout
@@ -69,9 +68,8 @@
             android:text="Welcome Greeting"
             android:textAllCaps="false"
             android:textColor="#111834"
-            android:textStyle="bold"
             android:textSize="11sp"
-            android:backgroundTint="#F5B841"
+            android:backgroundTint="#FDE047"
             android:layout_marginEnd="4dp" />
         <Button
             android:id="@+id/btnSendWaKit"
@@ -80,10 +78,9 @@
             android:layout_weight="1"
             android:text="Send Project Details"
             android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
+            android:textColor="#065F46"
             android:textSize="11sp"
-            android:backgroundTint="#075E54"
+            android:backgroundTint="#A7F3D0"
             android:layout_marginStart="4dp" />
     </LinearLayout>
 
@@ -123,7 +120,8 @@
             android:layout_height="46dp"
             android:layout_marginStart="8dp"
             android:text="Send"
+            android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:backgroundTint="#075E54" />
+            android:backgroundTint="#00A884" />
     </LinearLayout>
 </LinearLayout>

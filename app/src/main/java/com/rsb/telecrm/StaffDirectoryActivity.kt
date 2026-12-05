@@ -2,40 +2,33 @@ package com.rsb.telecrm
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.View
+import android.widget.Button
 import android.widget.EditText
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
-import java.net.URL
+import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class StaffDirectoryActivity : AppCompatActivity() {
-    private var empId = 0
-    private var staffArr = JSONArray()
-    private lateinit var rowsBox: LinearLayout
+    private val staffList = mutableListOf<JSONObject>()
+    private lateinit var layoutStaff: LinearLayout
     private lateinit var etSearch: EditText
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_staff_directory)
 
-        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
-        empId = prefs.getInt("emp_id", 0)
-
-        rowsBox = findViewById(R.id.layoutStaffRows)
+        layoutStaff = findViewById(R.id.layoutStaffListContainer)
         etSearch = findViewById(R.id.etSearchStaff)
+        findViewById<TextView>(R.id.btnBackStaffDir).setOnClickListener { finish() }
 
-        findViewById<View>(R.id.btnBackStaffDir).setOnClickListener { finish() }
         etSearch.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderStaff() }
@@ -46,87 +39,87 @@ class StaffDirectoryActivity : AppCompatActivity() {
     }
 
     private fun loadStaff() {
+        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
+        val empId = prefs.getInt("emp_id", 0)
         thread {
             val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=team_hub&emp_id=$empId&_t=${System.currentTimeMillis()}")
             runOnUiThread {
-                staffArr = res.optJSONArray("colleagues") ?: JSONArray()
+                staffList.clear()
+                val arr = res.optJSONArray("colleagues") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    staffList.add(arr.getJSONObject(i))
+                }
                 renderStaff()
             }
         }
     }
 
     private fun renderStaff() {
+        layoutStaff.removeAllViews()
         val q = etSearch.text.toString().trim().lowercase()
-        rowsBox.removeAllViews()
-        for (i in 0 until staffArr.length()) {
-            val s = staffArr.getJSONObject(i)
-            val sid = s.optInt("id", 0)
-            if (sid == empId) continue
-            val sName = s.optString("emp_name", "Staff")
-            val sRole = s.optString("emp_role", "Advisor")
-            val sPhone = s.optString("emp_phone", "")
-            if (q.isNotEmpty() && !sName.lowercase().contains(q) && !sRole.lowercase().contains(q)) continue
+        val filtered = staffList.filter { s ->
+            q.isEmpty() || s.optString("emp_name").lowercase().contains(q) || s.optString("emp_role").lowercase().contains(q)
+        }
+
+        for (s in filtered) {
+            val name = s.optString("emp_name", "Staff")
+            val role = s.optString("emp_role", "Presales")
+            val phone = s.optString("emp_phone", "")
 
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(28, 22, 28, 22)
+                setPadding(34, 26, 34, 26)
                 setBackgroundResource(R.drawable.bg_card_white)
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                lp.setMargins(0, 0, 0, 14)
+                lp.setMargins(0, 0, 0, 18)
                 layoutParams = lp
             }
 
-            val avTv = TextView(this).apply {
-                text = sName.take(2).uppercase()
-                setTextColor(0xFF111834.toInt())
-                textSize = 16f
-                setTypeface(null, android.graphics.Typeface.BOLD)
+            val av = TextView(this).apply {
+                text = name.take(2).uppercase()
                 gravity = Gravity.CENTER
-                setBackgroundResource(R.drawable.bg_bento_sky)
-                val alp = LinearLayout.LayoutParams(104, 104)
-                alp.setMargins(0, 0, 24, 0)
-                layoutParams = alp
+                setTextColor(0xFF111834.toInt())
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_bento_lavender)
+                layoutParams = LinearLayout.LayoutParams(104, 104)
             }
+            card.addView(av)
 
-            val col = LinearLayout(this).apply {
+            val info = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
+                setPadding(24, 0, 12, 0)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val tvNm = TextView(this).apply {
-                text = sName
+            val tv1 = TextView(this).apply {
+                text = name
                 setTextColor(0xFF111834.toInt())
                 textSize = 15f
                 setTypeface(null, android.graphics.Typeface.BOLD)
             }
-            val tvRl = TextView(this).apply {
-                text = "$sRole • RSB Real Estate"
+            val tv2 = TextView(this).apply {
+                text = "$role • $phone"
                 setTextColor(0xFF64748B.toInt())
                 textSize = 12f
             }
-            col.addView(tvNm)
-            col.addView(tvRl)
+            info.addView(tv1)
+            info.addView(tv2)
+            card.addView(info)
 
-            val btnCall = TextView(this).apply {
+            val btnCall = Button(this).apply {
                 text = "📞 Call"
+                isAllCaps = false
                 setTextColor(0xFF111834.toInt())
-                setBackgroundResource(R.drawable.bg_pill_gold)
-                setPadding(28, 16, 28, 16)
-                textSize = 12f
                 setTypeface(null, android.graphics.Typeface.BOLD)
+                setBackgroundResource(R.drawable.bg_pill_gold)
                 setOnClickListener {
-                    if (sPhone.length >= 10) {
-                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$sPhone")))
-                    } else {
-                        Toast.makeText(this@StaffDirectoryActivity, "Phone number not saved", Toast.LENGTH_SHORT).show()
+                    if (phone.length >= 10) {
+                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")))
                     }
                 }
             }
-
-            card.addView(avTv)
-            card.addView(col)
             card.addView(btnCall)
-            rowsBox.addView(card)
+            layoutStaff.addView(card)
         }
     }
 }

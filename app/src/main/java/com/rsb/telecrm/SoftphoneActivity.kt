@@ -1,10 +1,10 @@
 package com.rsb.telecrm
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -24,20 +24,16 @@ class SoftphoneActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
         val empId = prefs.getInt("emp_id", 0)
+        val vLine = prefs.getString("virtual_line", "+91 8065882821") ?: "+91 8065882821"
         val leadId = intent.getIntExtra("lead_id", 0)
         val cName = intent.getStringExtra("client_name") ?: "Client"
         val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
-        val proj = intent.getStringExtra("project_name") ?: "Upper Kharadi"
 
         val tvStatus = findViewById<TextView>(R.id.tvCallStatusPill)
+        findViewById<TextView>(R.id.tvSoftphoneVirtualLine).text = vLine
+        findViewById<TextView>(R.id.tvCallInitialCircle).text = cName.take(2).uppercase()
         findViewById<TextView>(R.id.tvCallClientName).text = cName
-        findViewById<TextView>(R.id.tvCallProjectSub).text = proj
-        findViewById<TextView>(R.id.tvCallMaskedNumber).text = prefs.getString("virtual_line", mPhone)
-        val cParts = cName.trim().split(" ")
-        findViewById<TextView>(R.id.tvSoftphoneAvatar).text = if (cParts.size >= 2) "${cParts[0].take(1)}${cParts[1].take(1)}".uppercase() else cName.take(2).uppercase()
-
-        findViewById<View>(R.id.btnSoftphoneMin).setOnClickListener { finish() }
-        findViewById<Button>(R.id.btnDoneAddRemark).setOnClickListener { finish() }
+        findViewById<TextView>(R.id.tvCallMaskedNumber).text = mPhone
 
         thread {
             val body = JSONObject().apply {
@@ -60,7 +56,6 @@ class SoftphoneActivity : AppCompatActivity() {
                     connectedSec++
                     val mm = connectedSec / 60
                     val ss = connectedSec % 60
-                    tvStatus.setTextColor(0xFF34D399.toInt())
                     tvStatus.text = String.format("● Connected • %02d:%02d", mm, ss)
                 } else {
                     thread {
@@ -75,7 +70,16 @@ class SoftphoneActivity : AppCompatActivity() {
         }
         handler.postDelayed(timerRunnable, 1500)
 
-        findViewById<View>(R.id.btnHangupCall).setOnClickListener {
+        findViewById<Button>(R.id.btnCallDoneAddRemark).setOnClickListener {
+            val it = Intent(this, LeadDetailActivity::class.java)
+            it.putExtra("lead_id", leadId)
+            it.putExtra("client_name", cName)
+            it.putExtra("masked_phone", mPhone)
+            startActivity(it)
+            finish()
+        }
+
+        findViewById<TextView>(R.id.btnHangupCall).setOnClickListener {
             thread {
                 val hBody = JSONObject().apply {
                     put("action", "native_mobile_api")
