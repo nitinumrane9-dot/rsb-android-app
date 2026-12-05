@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#FFFFFF">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="54dp"
+        android:background="#1E293B"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="14dp"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/btnBackNotifs"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:gravity="center"
+            android:text="‹"
+            android:textColor="#FFFFFF"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="NOTIFICATIONS"
+            android:textColor="#38BDF8"
+            android:textStyle="bold"
+            android:textSize="14sp"
+            android:paddingStart="10dp" />
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🔔"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <Button
+            android:id="@+id/btnClearAllNotifs"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="CLEAR ALL"
+            android:textColor="#0284C7"
+            android:textStyle="bold"
+            android:textSize="12sp"
+            android:backgroundTint="#F0F9FF" />
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+        <Button
+            android:id="@+id/btnReadAllNotifs"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="READ ALL"
+            android:textColor="#0284C7"
+            android:textStyle="bold"
+            android:textSize="12sp"
+            android:backgroundTint="#F0F9FF" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#E2E8F0" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <LinearLayout
+            android:id="@+id/layoutNotificationRows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+</LinearLayout>

@@ -107,7 +107,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="34dp"
                         android:background="@android:color/transparent"
-                        android:hint="sonam"
+                        android:hint="Enter your username"
                         android:textColor="#111834"
                         android:textStyle="bold"
                         android:textSize="15sp" />

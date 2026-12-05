@@ -756,42 +756,7 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun openNotificationsCenter() {
-        Toast.makeText(this, "Loading Notifications...", Toast.LENGTH_SHORT).show()
-        thread {
-            val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=check_alerts&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
-            runOnUiThread {
-                val arr = res.optJSONArray("notifications") ?: JSONArray()
-                if (arr.length() == 0) {
-                    Toast.makeText(this, "No new notifications right now.", Toast.LENGTH_SHORT).show()
-                    return@runOnUiThread
-                }
-                val labels = Array(arr.length()) { idx ->
-                    val n = arr.getJSONObject(idx)
-                    val icon = if (n.optString("type") == "WHATSAPP") "💬" else "🔥"
-                    "$icon ${n.optString("title")}\n${n.optString("subtitle")} • ${n.optString("time_ist")}"
-                }
-                AlertDialog.Builder(this)
-                    .setTitle("🔔 Notifications (${arr.length()})")
-                    .setItems(labels) { _, which ->
-                        val chosen = arr.getJSONObject(which)
-                        val lid = chosen.optInt("lead_id", 0)
-                        if (chosen.optString("type") == "WHATSAPP") {
-                            val it = Intent(this, WhatsAppChatActivity::class.java)
-                            it.putExtra("lead_id", lid)
-                            it.putExtra("client_name", chosen.optString("title").removePrefix("WhatsApp: "))
-                            startActivity(it)
-                        } else {
-                            val it = Intent(this, LeadDetailActivity::class.java)
-                            it.putExtra("lead_id", lid)
-                            it.putExtra("client_name", chosen.optString("title").removePrefix("New Lead: "))
-                            it.putExtra("employees_json", empListJson.toString())
-                            startActivity(it)
-                        }
-                    }
-                    .setNegativeButton("Close", null)
-                    .show()
-            }
-        }
+        startActivity(Intent(this, NotificationsActivity::class.java))
     }
 
     private fun showAddLeadDialog() {
