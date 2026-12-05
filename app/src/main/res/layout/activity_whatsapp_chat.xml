@@ -9,7 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:background="#1F2937"
+        android:background="#111834"
         android:padding="12dp"
         android:gravity="center_vertical">
 
@@ -21,15 +21,14 @@
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
-            android:backgroundTint="#374151"
-            android:layout_marginEnd="10dp" />
+            android:backgroundTint="#232B47"
+            android:layout_marginEnd="8dp" />
 
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:orientation="vertical">
-
             <TextView
                 android:id="@+id/tvWaChatName"
                 android:layout_width="wrap_content"
@@ -38,15 +37,25 @@
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:textSize="15sp" />
-
             <TextView
                 android:id="@+id/tvWaChatSub"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+91 ••••••••"
-                android:textColor="#D1D5DB"
+                android:textColor="#94A3B8"
                 android:textSize="11sp" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btnAllChatsSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="All Chats"
+            android:textAllCaps="false"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:textColor="#111834"
+            android:backgroundTint="#F5B841" />
     </LinearLayout>
 
     <LinearLayout
@@ -55,7 +64,6 @@
         android:orientation="horizontal"
         android:background="#FFFFFF"
         android:padding="8dp">
-
         <Button
             android:id="@+id/btnSendWelcomeTpl"
             android:layout_width="0dp"
@@ -65,10 +73,9 @@
             android:textAllCaps="false"
             android:textSize="11sp"
             android:textStyle="bold"
-            android:textColor="#111827"
-            android:backgroundTint="#D9F99D"
+            android:textColor="#111834"
+            android:backgroundTint="#E4F5B8"
             android:layout_marginEnd="6dp" />
-
         <Button
             android:id="@+id/btnSendBrochureLink"
             android:layout_width="0dp"
@@ -78,8 +85,8 @@
             android:textAllCaps="false"
             android:textSize="11sp"
             android:textStyle="bold"
-            android:textColor="#111827"
-            android:backgroundTint="#A7F3D0" />
+            android:textColor="#111834"
+            android:backgroundTint="#C8F1E1" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
@@ -96,19 +103,17 @@
         android:background="#FFFFFF"
         android:padding="8dp"
         android:gravity="center_vertical">
-
         <EditText
             android:id="@+id/etWaMessageBox"
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_weight="1"
             android:hint="Write a message..."
-            android:textColor="#111827"
-            android:background="#F3F4F6"
+            android:textColor="#111834"
+            android:background="#F5F7FA"
             android:paddingHorizontal="16dp"
             android:textSize="13sp"
             android:layout_marginEnd="8dp" />
-
         <Button
             android:id="@+id/btnWaSendMsg"
             android:layout_width="76dp"
@@ -117,6 +122,6 @@
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
-            android:backgroundTint="#1F2937" />
+            android:backgroundTint="#111834" />
     </LinearLayout>
 </LinearLayout>

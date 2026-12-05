@@ -45,6 +45,7 @@ class WhatsAppChatActivity : AppCompatActivity() {
     private lateinit var tvHeaderSub: TextView
     private val messages = mutableListOf<WaMsg>()
     private val kits = mutableListOf<KitItem>()
+    private val contactList = mutableListOf<Triple<Int, String, String>>()
     private lateinit var chatAdapter: ChatAdapter
     private val handler = Handler(Looper.getMainLooper())
     private val poller = object : Runnable {
@@ -63,7 +64,7 @@ class WhatsAppChatActivity : AppCompatActivity() {
         empName = prefs.getString("emp_name", "Advisor") ?: "Advisor"
 
         leadId = intent.getIntExtra("lead_id", 0)
-        val cName = intent.getStringExtra("client_name") ?: "Client Chat"
+        val cName = intent.getStringExtra("client_name") ?: "WhatsApp Chat"
         val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
 
         tvHeaderName = findViewById(R.id.tvWaChatName)
@@ -72,26 +73,32 @@ class WhatsAppChatActivity : AppCompatActivity() {
         etInput      = findViewById(R.id.etWaMessageBox)
 
         tvHeaderName.text = cName
-        tvHeaderSub.text  = mPhone + " • Official WhatsApp"
+        tvHeaderSub.text  = mPhone
 
-        findViewById<Button>(R.id.btnWaBack).setOnClickListener {
-            finish()
+        findViewById<Button>(R.id.btnWaBack).setOnClickListener { finish() }
+        findViewById<Button>(R.id.btnAllChatsSwitch).setOnClickListener {
+            if (contactList.isNotEmpty()) {
+                val labels = contactList.map { "${it.second} (${it.third})" }.toTypedArray()
+                AlertDialog.Builder(this)
+                    .setTitle("💬 My WhatsApp Chats")
+                    .setItems(labels) { _, idx ->
+                        leadId = contactList[idx].first
+                        tvHeaderName.text = contactList[idx].second
+                        tvHeaderSub.text = contactList[idx].third
+                        loadChatMessages(scrollToBottom = true)
+                    }.show()
+            }
         }
 
-        findViewById<Button>(R.id.btnSendWelcomeTpl).setOnClickListener {
-            sendMessage("template", "", 0)
-        }
-
+        findViewById<Button>(R.id.btnSendWelcomeTpl).setOnClickListener { sendMessage("template", "", 0) }
         findViewById<Button>(R.id.btnSendBrochureLink).setOnClickListener {
             if (kits.isEmpty()) {
-                sendMessage("text", "Hello $cName, thank you for connecting with RSB Real Estate Buyers! Please let us know a convenient time for your site visit in Pune.", 0)
+                sendMessage("text", "Hello $cName, thank you for connecting with RSB Real Estate! Please let us know a convenient time for your site visit in Pune.", 0)
             } else {
                 val names = kits.map { it.name }.toTypedArray()
                 AlertDialog.Builder(this)
-                    .setTitle("Select Project Brochure to Send")
-                    .setItems(names) { _, which ->
-                        sendMessage("project_kit", "", kits[which].id)
-                    }
+                    .setTitle("Select Project Brochure PDF")
+                    .setItems(names) { _, which -> sendMessage("project_kit", "", kits[which].id) }
                     .show()
             }
         }
@@ -117,8 +124,8 @@ class WhatsAppChatActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
-        super.onPause()
         handler.removeCallbacks(poller)
+        super.onPause()
     }
 
     private fun loadChatMessages(scrollToBottom: Boolean) {
@@ -127,6 +134,14 @@ class WhatsAppChatActivity : AppCompatActivity() {
             val res = ApiClient.getJson(url)
             runOnUiThread {
                 if (res.optString("status") == "success") {
+                    val cArr = res.optJSONArray("contacts")
+                    contactList.clear()
+                    if (cArr != null) {
+                        for (i in 0 until cArr.length()) {
+                            val co = cArr.getJSONObject(i)
+                            contactList.add(Triple(co.optInt("id"), co.optString("client_name"), co.optString("masked_phone")))
+                        }
+                    }
                     val leadObj = res.optJSONObject("lead")
                     if (leadObj != null) {
                         if (leadId == 0) leadId = leadObj.optInt("id", 0)
@@ -195,8 +210,7 @@ class ChatAdapter(private val list: List<WaMsg>) : RecyclerView.Adapter<ChatAdap
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): CVH {
-        val v = LayoutInflater.from(parent.context).inflate(R.layout.item_wa_message, parent, false)
-        return CVH(v)
+        return CVH(LayoutInflater.from(parent.context).inflate(R.layout.item_wa_message, parent, false))
     }
 
     override fun getItemCount(): Int = list.size

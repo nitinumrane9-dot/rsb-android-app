@@ -3,76 +3,147 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:gravity="center"
-    android:background="#F3F4F6"
-    android:padding="24dp">
+    android:background="#F5F7FA">
 
+    <!-- Deep Navy Curved Top Hero -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:background="#FFFFFF"
-        android:padding="28dp"
-        android:elevation="4dp">
+        android:background="@drawable/bg_navy_hero_bottom_round"
+        android:paddingHorizontal="26dp"
+        android:paddingTop="38dp"
+        android:paddingBottom="34dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="RSB Real Estate"
-            android:textColor="#111827"
-            android:textSize="26sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Sign in to your advisor workspace"
-            android:textColor="#6B7280"
-            android:textSize="13sp"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="24dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Username or Email"
-            android:textColor="#374151"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp" />
-
-        <EditText
-            android:id="@+id/etUsername"
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="Enter username"
-            android:textColor="#111827"
-            android:textColorHint="#9CA3AF"
-            android:background="#F9FAFB"
-            android:paddingHorizontal="16dp"
-            android:inputType="textEmailAddress"
-            android:layout_marginBottom="16dp" />
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="28dp">
+
+            <TextView
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:text="RSB"
+                android:gravity="center"
+                android:textColor="#111834"
+                android:textStyle="bold"
+                android:textSize="15sp"
+                android:background="@drawable/bg_gold_badge"
+                android:layout_marginEnd="12dp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="RSB Real Estate"
+                    android:textColor="#FFFFFF"
+                    android:textStyle="bold"
+                    android:textSize="16sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Tele-CRM • Pune"
+                    android:textColor="#94A3B8"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Password"
-            android:textColor="#374151"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="6dp" />
+            android:text="🛡️ Secure staff login"
+            android:textColor="#E2E8F0"
+            android:textSize="11sp"
+            android:background="#232B47"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="5dp"
+            android:layout_marginBottom="14dp" />
 
-        <EditText
-            android:id="@+id/etPassword"
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Every lead.\nEvery call.\nOne pocket CRM."
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="30sp"
+            android:lineSpacingExtra="2dp" />
+    </LinearLayout>
+
+    <!-- White Rounded Form Cards -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="22dp">
+
+        <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:hint="Enter password"
-            android:textColor="#111827"
-            android:textColorHint="#9CA3AF"
-            android:background="#F9FAFB"
-            android:paddingHorizontal="16dp"
-            android:inputType="textPassword"
-            android:layout_marginBottom="16dp" />
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/bg_white_card_24"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="10dp"
+            android:layout_marginBottom="12dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Login username"
+                android:textColor="#64748B"
+                android:textSize="11sp" />
+            <EditText
+                android:id="@+id/etUsername"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:background="@null"
+                android:hint="Enter username"
+                android:textColor="#111834"
+                android:textStyle="bold"
+                android:textSize="15sp"
+                android:inputType="textEmailAddress" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_white_card_24"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="10dp"
+            android:layout_marginBottom="12dp">
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Password"
+                    android:textColor="#64748B"
+                    android:textSize="11sp" />
+                <EditText
+                    android:id="@+id/etPassword"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:background="@null"
+                    android:hint="••••••••"
+                    android:textColor="#111834"
+                    android:textStyle="bold"
+                    android:textSize="15sp"
+                    android:inputType="textPassword" />
+            </LinearLayout>
+            <ImageView
+                android:id="@+id/btnTogglePass"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@android:drawable/ic_menu_view" />
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvLoginError"
@@ -81,17 +152,53 @@
             android:textColor="#DC2626"
             android:textSize="12sp"
             android:visibility="gone"
-            android:layout_marginBottom="12dp" />
+            android:layout_marginBottom="8dp" />
 
         <Button
             android:id="@+id/btnLogin"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:text="Sign In"
+            android:layout_height="54dp"
+            android:text="Sign in  ↗"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textStyle="bold"
             android:textSize="15sp"
-            android:backgroundTint="#1F2937" />
+            android:backgroundTint="#111834"
+            android:layout_marginBottom="14dp" />
+
+        <!-- GPS & Attendance Banner -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:background="@drawable/bg_white_card_24"
+            android:padding="14dp">
+            <TextView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:text="🎯"
+                android:gravity="center"
+                android:background="@drawable/bg_bento_mint"
+                android:layout_marginEnd="12dp" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="GPS &amp; attendance auto-check-in"
+                    android:textColor="#111834"
+                    android:textStyle="bold"
+                    android:textSize="12sp" />
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Location is shared only during office hours"
+                    android:textColor="#64748B"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </LinearLayout>

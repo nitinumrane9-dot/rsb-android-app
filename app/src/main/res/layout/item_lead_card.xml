@@ -1,120 +1,146 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
-    app:cardBackgroundColor="#FFFFFF"
-    app:cardCornerRadius="20dp"
-    app:cardElevation="2dp">
+    android:orientation="vertical"
+    android:background="@drawable/bg_white_card_24"
+    android:padding="16dp"
+    android:layout_marginBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp">
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="10dp">
+        <TextView
+            android:id="@+id/tvCardStatusPill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="New lead"
+            android:textColor="#111834"
+            android:textStyle="bold"
+            android:textSize="10sp"
+            android:background="@drawable/bg_bento_lime"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="3dp" />
+        <TextView
+            android:id="@+id/tvCardLeadMeta"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="end"
+            android:text="#LEAD-2196 • Meta ads"
+            android:textColor="#64748B"
+            android:textSize="10sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="10dp">
+
+        <TextView
+            android:id="@+id/tvCardAvatar"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:text="PR"
+            android:gravity="center"
+            android:textColor="#111834"
+            android:textStyle="bold"
+            android:textSize="14sp"
+            android:background="@drawable/bg_bento_peach"
+            android:layout_marginEnd="12dp" />
 
         <LinearLayout
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
+            android:layout_weight="1"
+            android:orientation="vertical">
             <TextView
-                android:id="@+id/tvCardProject"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Upper Kharadi • 2 BHK"
-                android:textColor="#E11D48"
-                android:textStyle="bold"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/tvCardStatus"
+                android:id="@+id/tvCardName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="New Lead"
-                android:textColor="#111827"
+                android:text="Pratik"
+                android:textColor="#111834"
                 android:textStyle="bold"
-                android:textSize="10sp"
-                android:background="#F3F4F6"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp" />
+                android:textSize="16sp" />
+            <TextView
+                android:id="@+id/tvCardProj"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Godrej Kharadi • 2 BHK • 70L"
+                android:textColor="#64748B"
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
-            android:id="@+id/tvCardClientName"
+            android:id="@+id/tvCardHotPill"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Client Name"
-            android:textColor="#111827"
+            android:text="✺ Hot"
+            android:textColor="#B91C1C"
             android:textStyle="bold"
-            android:textSize="17sp"
-            android:layout_marginTop="6dp" />
-
-        <TextView
-            android:id="@+id/tvCardMaskedPhone"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="+91 98•••••321"
-            android:textColor="#6B7280"
-            android:textSize="12sp"
-            android:layout_marginTop="2dp" />
-
-        <TextView
-            android:id="@+id/tvCardRemark"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Latest remark..."
-            android:textColor="#4B5563"
-            android:textSize="11sp"
-            android:maxLines="2"
-            android:layout_marginTop="6dp"
-            android:layout_marginBottom="12dp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnCardCall"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1"
-                android:text="Call Client"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textStyle="bold"
-                android:textSize="11sp"
-                android:backgroundTint="#1F2937"
-                android:layout_marginEnd="4dp" />
-
-            <Button
-                android:id="@+id/btnCardWhatsApp"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1"
-                android:text="WhatsApp"
-                android:textAllCaps="false"
-                android:textColor="#111827"
-                android:textStyle="bold"
-                android:textSize="11sp"
-                android:backgroundTint="#A7F3D0"
-                android:layout_marginEnd="4dp" />
-
-            <Button
-                android:id="@+id/btnCardManage"
-                android:layout_width="0dp"
-                android:layout_height="42dp"
-                android:layout_weight="1.15"
-                android:text="Stage / Assign"
-                android:textAllCaps="false"
-                android:textColor="#111827"
-                android:textStyle="bold"
-                android:textSize="11sp"
-                android:backgroundTint="#D9F99D" />
-        </LinearLayout>
+            android:textSize="10sp"
+            android:background="@drawable/bg_bento_peach"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp" />
     </LinearLayout>
-</androidx.cardview.widget.CardView>
+
+    <TextView
+        android:id="@+id/tvCardFollowStrip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="🕒 Follow-up Today"
+        android:textColor="#111834"
+        android:textSize="11sp"
+        android:background="#F5F7FA"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="7dp"
+        android:layout_marginBottom="12dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <Button
+            android:id="@+id/btnCardCall"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1.15"
+            android:text="📞 Call ••317"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="11sp"
+            android:backgroundTint="#111834"
+            android:layout_marginEnd="6dp" />
+
+        <Button
+            android:id="@+id/btnCardWa"
+            android:layout_width="0dp"
+            android:layout_height="42dp"
+            android:layout_weight="1"
+            android:text="💬 WhatsApp"
+            android:textAllCaps="false"
+            android:textColor="#047857"
+            android:textStyle="bold"
+            android:textSize="11sp"
+            android:backgroundTint="#C8F1E1"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/btnCardMore"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:text="•••"
+            android:gravity="center"
+            android:textColor="#111834"
+            android:textStyle="bold"
+            android:background="#F5F7FA" />
+    </LinearLayout>
+</LinearLayout>

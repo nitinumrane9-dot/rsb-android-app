@@ -3,15 +3,19 @@ package com.rsb.realestate.crm
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import kotlin.concurrent.thread
 
 class LoginActivity : AppCompatActivity() {
+    private var passVisible = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -26,15 +30,26 @@ class LoginActivity : AppCompatActivity() {
 
         val etUser = findViewById<EditText>(R.id.etUsername)
         val etPass = findViewById<EditText>(R.id.etPassword)
+        val btnTogglePass = findViewById<ImageView>(R.id.btnTogglePass)
         val btnLogin = findViewById<Button>(R.id.btnLogin)
         val tvError = findViewById<TextView>(R.id.tvLoginError)
+
+        btnTogglePass.setOnClickListener {
+            passVisible = !passVisible
+            etPass.inputType = if (passVisible) {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            } else {
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+            etPass.setSelection(etPass.text.length)
+        }
 
         btnLogin.setOnClickListener {
             val u = etUser.text.toString().trim()
             val p = etPass.text.toString().trim()
             if (u.isEmpty() || p.isEmpty()) {
                 tvError.visibility = View.VISIBLE
-                tvError.text = "Please enter your username and password"
+                tvError.text = "Please enter username and password"
                 return@setOnClickListener
             }
 
@@ -52,7 +67,7 @@ class LoginActivity : AppCompatActivity() {
 
                 runOnUiThread {
                     btnLogin.isEnabled = true
-                    btnLogin.text = "Sign In"
+                    btnLogin.text = "Sign in  ↗"
                     if (res.optString("status") == "success") {
                         val user = res.optJSONObject("user") ?: JSONObject()
                         prefs.edit()
@@ -60,7 +75,7 @@ class LoginActivity : AppCompatActivity() {
                             .putInt("emp_id", user.optInt("id", 0))
                             .putBoolean("is_admin", user.optBoolean("is_admin", false))
                             .putString("emp_name", user.optString("name", "Advisor"))
-                            .putString("emp_role", user.optString("role", "Property Advisor"))
+                            .putString("emp_role", user.optString("role", "Presales Executive"))
                             .putString("emp_email", user.optString("email", ""))
                             .putString("virtual_line", user.optString("virtual_line", "+91 8065882811"))
                             .putString("photo_url", user.optString("photo_url", ""))

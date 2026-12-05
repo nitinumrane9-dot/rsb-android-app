@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:layout_marginBottom="12dp">
+
+    <TextView
+        android:id="@+id/tvVisitTime"
+        android:layout_width="64dp"
+        android:layout_height="wrap_content"
+        android:text="11:30 AM"
+        android:textColor="#111834"
+        android:textStyle="bold"
+        android:textSize="12sp"
+        android:paddingTop="12dp" />
+
+    <LinearLayout
+        android:id="@+id/visitCardBox"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:background="@drawable/bg_bento_peach"
+        android:padding="16dp">
+        <TextView
+            android:id="@+id/tvVisitBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Site Visit"
+            android:textColor="#111834"
+            android:textStyle="bold"
+            android:textSize="10sp"
+            android:background="@drawable/bg_chip_white"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="3dp"
+            android:layout_marginBottom="6dp" />
+        <TextView
+            android:id="@+id/tvVisitProj"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Godrej Kharadi"
+            android:textColor="#111834"
+            android:textStyle="bold"
+            android:textSize="15sp" />
+        <TextView
+            android:id="@+id/tvVisitClient"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Pratik • with Sonam Kumari"
+            android:textColor="#475569"
+            android:textSize="12sp"
+            android:layout_marginTop="2dp" />
+    </LinearLayout>
+</LinearLayout>

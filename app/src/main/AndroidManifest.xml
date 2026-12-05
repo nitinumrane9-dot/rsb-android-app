@@ -2,10 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:allowBackup="true"
-        android:label="RSB Real Estate"
+        android:label="RSB Tele-CRM"
         android:supportsRtl="true"
         android:theme="@style/Theme.MaterialComponents.Light.NoActionBar">
 
@@ -20,6 +22,8 @@
         </activity>
 
         <activity android:name=".DashboardActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".LeadDetailActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".SoftphoneActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".WhatsAppChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>
