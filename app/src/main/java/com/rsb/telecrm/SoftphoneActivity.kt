@@ -24,20 +24,19 @@ class SoftphoneActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
         val empId = prefs.getInt("emp_id", 0)
-        val vLine = prefs.getString("virtual_line", "+91 8065882811") ?: "+91 8065882811"
         val leadId = intent.getIntExtra("lead_id", 0)
         val cName = intent.getStringExtra("client_name") ?: "Client"
         val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
+        val proj = intent.getStringExtra("project_name") ?: "Upper Kharadi"
 
         val tvStatus = findViewById<TextView>(R.id.tvCallStatusPill)
-        findViewById<TextView>(R.id.tvCallVirtualLine).text = vLine
         findViewById<TextView>(R.id.tvCallClientName).text = cName
-        findViewById<TextView>(R.id.tvCallMaskedNumber).text = "$mPhone • 2 BHK • 70L"
-        val parts = cName.trim().split(" ")
-        val ini = if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else cName.take(2).uppercase()
-        findViewById<TextView>(R.id.tvCallClientInitials).text = ini
+        findViewById<TextView>(R.id.tvCallProjectSub).text = proj
+        findViewById<TextView>(R.id.tvCallMaskedNumber).text = prefs.getString("virtual_line", mPhone)
+        val cParts = cName.trim().split(" ")
+        findViewById<TextView>(R.id.tvSoftphoneAvatar).text = if (cParts.size >= 2) "${cParts[0].take(1)}${cParts[1].take(1)}".uppercase() else cName.take(2).uppercase()
 
-        findViewById<View>(R.id.btnMinimizeSoftphone).setOnClickListener { finish() }
+        findViewById<View>(R.id.btnSoftphoneMin).setOnClickListener { finish() }
         findViewById<Button>(R.id.btnDoneAddRemark).setOnClickListener { finish() }
 
         thread {
@@ -61,6 +60,7 @@ class SoftphoneActivity : AppCompatActivity() {
                     connectedSec++
                     val mm = connectedSec / 60
                     val ss = connectedSec % 60
+                    tvStatus.setTextColor(0xFF34D399.toInt())
                     tvStatus.text = String.format("● Connected • %02d:%02d", mm, ss)
                 } else {
                     thread {

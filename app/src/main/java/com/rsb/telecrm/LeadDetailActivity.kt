@@ -29,13 +29,11 @@ class LeadDetailActivity : AppCompatActivity() {
         val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
         val proj = intent.getStringExtra("project_name") ?: "Project"
 
-        findViewById<TextView>(R.id.tvDetailHeaderId).text = "Lead #$leadId"
+        findViewById<TextView>(R.id.tvLeadHeaderId).text = "Lead #$leadId"
         findViewById<TextView>(R.id.tvDetailClientName).text = cName
-        findViewById<TextView>(R.id.tvDetailMaskedPhone).text = "$mPhone • Meta lead ads"
-        findViewById<TextView>(R.id.tvDetailSubInfo).text = "🏢 $proj • 2 BHK • 70 Lakh"
-        val parts = cName.trim().split(" ")
-        val ini = if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else cName.take(2).uppercase()
-        findViewById<TextView>(R.id.tvDetailInitials).text = ini
+        findViewById<TextView>(R.id.tvDetailSubInfo).text = "$mPhone • $proj"
+        val cParts = cName.trim().split(" ")
+        findViewById<TextView>(R.id.tvDetailInitials).text = if (cParts.size >= 2) "${cParts[0].take(1)}${cParts[1].take(1)}".uppercase() else cName.take(2).uppercase()
 
         findViewById<View>(R.id.btnBackDetail).setOnClickListener { finish() }
         findViewById<Button>(R.id.btnDetailCallNow).setOnClickListener {
@@ -43,6 +41,7 @@ class LeadDetailActivity : AppCompatActivity() {
             it.putExtra("lead_id", leadId)
             it.putExtra("client_name", cName)
             it.putExtra("masked_phone", mPhone)
+            it.putExtra("project_name", proj)
             startActivity(it)
         }
         findViewById<Button>(R.id.btnDetailWhatsApp).setOnClickListener {
@@ -53,7 +52,7 @@ class LeadDetailActivity : AppCompatActivity() {
         }
 
         val spStatus = findViewById<Spinner>(R.id.spLeadStatus)
-        val statuses = arrayOf("Call connected", "New Lead", "Ringing / Not Picked", "Site Visit Scheduled", "Site Visit Done", "Booked / Closed Won", "Not Interested")
+        val statuses = arrayOf("New Lead", "Call Connected - Follow-up", "Ringing / Not Picked", "Site Visit Scheduled", "Site Visit Done", "Booked / Closed Won", "Not Interested")
         spStatus.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, statuses)
 
         val spPriority = findViewById<Spinner>(R.id.spLeadPriority)
@@ -114,12 +113,12 @@ class LeadDetailActivity : AppCompatActivity() {
                     val r = arr.getJSONObject(i)
                     val tv = TextView(this).apply {
                         text = "• [${r.optString("lead_status")}] ${r.optString("remark_text")}\n   By ${r.optString("emp_name")} • ${r.optString("time_ist")}"
-                        setTextColor(0xFF111834.toInt())
-                        textSize = 12f
-                        setPadding(24, 20, 24, 20)
+                        setTextColor(0xFF334155.toInt())
                         setBackgroundResource(R.drawable.bg_card_white)
+                        textSize = 12f
+                        setPadding(24, 18, 24, 18)
                         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                        lp.setMargins(0, 0, 0, 12)
+                        lp.setMargins(0, 0, 0, 10)
                         layoutParams = lp
                     }
                     box.addView(tv)

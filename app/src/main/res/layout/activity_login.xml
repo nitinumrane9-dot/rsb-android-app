@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#F4F6FA"
+    android:background="#F4F5F8"
     android:fillViewport="true">
 
     <LinearLayout
@@ -57,13 +57,13 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🛡 Secure staff login"
+                android:text="🛡  Secure staff login"
                 android:textColor="#E2E8F0"
                 android:background="#1E293B"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="5dp"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
                 android:textSize="11sp"
-                android:layout_marginBottom="14dp" />
+                android:layout_marginBottom="16dp" />
 
             <TextView
                 android:layout_width="wrap_content"
@@ -72,7 +72,7 @@
                 android:textColor="#FFFFFF"
                 android:textStyle="bold"
                 android:fontFamily="sans-serif-black"
-                android:textSize="32sp"
+                android:textSize="33sp"
                 android:lineSpacingExtra="2dp" />
         </LinearLayout>
 
@@ -86,50 +86,76 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_card_white"
-                android:orientation="vertical"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:paddingHorizontal="18dp"
                 android:paddingVertical="10dp"
                 android:layout_marginBottom="12dp">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Login username"
+                        android:textColor="#64748B"
+                        android:textSize="10sp" />
+                    <EditText
+                        android:id="@+id/etLoginUser"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:background="@android:color/transparent"
+                        android:hint="sonam"
+                        android:textColor="#111834"
+                        android:textStyle="bold"
+                        android:textSize="15sp" />
+                </LinearLayout>
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Login username"
-                    android:textColor="#64748B"
-                    android:textSize="10sp" />
-                <EditText
-                    android:id="@+id/etLoginUser"
-                    android:layout_width="match_parent"
-                    android:layout_height="34dp"
-                    android:background="@android:color/transparent"
-                    android:hint="sonam"
-                    android:textColor="#111834"
-                    android:textStyle="bold"
-                    android:textSize="15sp" />
+                    android:text="👤"
+                    android:textSize="15sp"
+                    android:textColor="#64748B" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_card_white"
-                android:orientation="vertical"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
                 android:paddingHorizontal="18dp"
                 android:paddingVertical="10dp"
                 android:layout_marginBottom="14dp">
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Password"
+                        android:textColor="#64748B"
+                        android:textSize="10sp" />
+                    <EditText
+                        android:id="@+id/etLoginPass"
+                        android:layout_width="match_parent"
+                        android:layout_height="34dp"
+                        android:background="@android:color/transparent"
+                        android:hint="••••••••"
+                        android:inputType="textPassword"
+                        android:textColor="#111834"
+                        android:textSize="15sp" />
+                </LinearLayout>
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Password"
-                    android:textColor="#64748B"
-                    android:textSize="10sp" />
-                <EditText
-                    android:id="@+id/etLoginPass"
-                    android:layout_width="match_parent"
-                    android:layout_height="34dp"
-                    android:background="@android:color/transparent"
-                    android:hint="••••••••"
-                    android:inputType="textPassword"
-                    android:textColor="#111834"
-                    android:textSize="15sp" />
+                    android:text="👁"
+                    android:textSize="15sp"
+                    android:textColor="#64748B" />
             </LinearLayout>
 
             <LinearLayout
@@ -177,8 +203,8 @@
                 android:layout_marginTop="16dp"
                 android:orientation="horizontal">
                 <TextView
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
                     android:gravity="center"
                     android:text="◎"
                     android:textColor="#065F46"

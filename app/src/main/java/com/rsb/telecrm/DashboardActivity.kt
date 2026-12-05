@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.location.Location
 import android.location.LocationManager
@@ -20,10 +21,13 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.widget.*
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -31,10 +35,10 @@ import androidx.core.content.ContextCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.concurrent.thread
 
 class DashboardActivity : AppCompatActivity() {
@@ -67,6 +71,12 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var layoutAdminRadarRows: LinearLayout
     private lateinit var tvLeadsSectionTitle: TextView
 
+    private val pickAvatarLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null && empId > 0) {
+            uploadSelectedEmployeePhoto(uri)
+        }
+    }
+
     private val liveHandler = Handler(Looper.getMainLooper())
     private val liveSyncRunnable = object : Runnable {
         override fun run() {
@@ -86,32 +96,25 @@ class DashboardActivity : AppCompatActivity() {
         empName = prefs.getString("emp_name", "Advisor") ?: "Advisor"
 
         val vLine = prefs.getString("virtual_line", "+91 8065882811") ?: "+91 8065882811"
-        val extCode = if (empId > 0) "10$empId" else "100"
+        val last4 = vLine.takeLast(4)
         findViewById<TextView>(R.id.tvTopUserName).text = empName
         findViewById<TextView>(R.id.tvTopUserRole).text = "${prefs.getString("emp_role", "Presales")} Executive"
-        findViewById<TextView>(R.id.tvTopVirtualExt).text = "🎧 Ext #$extCode • ••${vLine.takeLast(4)}"
-        findViewById<TextView>(R.id.tvTodayDate).text = SimpleDateFormat("EEE, dd MMM", Locale.getDefault()).format(Date())
+        findViewById<TextView>(R.id.tvTopVirtualExt).text = "🎧 Ext #10${empId.coerceAtLeast(1)} • ••$last4"
 
         val parts = empName.trim().split(" ")
         val ini = if (parts.size >= 2) "${parts[0].take(1)}${parts[1].take(1)}".uppercase() else empName.take(2).uppercase()
         findViewById<TextView>(R.id.tvEmpInitials).text = ini
 
+        findViewById<View>(R.id.boxEmpPhoto).setOnClickListener {
+            if (empId > 0) {
+                Toast.makeText(this, "Select your profile photo...", Toast.LENGTH_SHORT).show()
+                pickAvatarLauncher.launch("image/*")
+            }
+        }
+
         val photoUrl = prefs.getString("photo_url", "") ?: ""
         if (photoUrl.startsWith("http")) {
-            val iv = findViewById<ImageView>(R.id.ivEmpAvatar)
-            val tvIni = findViewById<TextView>(R.id.tvEmpInitials)
-            thread {
-                try {
-                    val bmp = BitmapFactory.decodeStream(URL(photoUrl).openStream())
-                    if (bmp != null) {
-                        runOnUiThread {
-                            iv.setImageBitmap(bmp)
-                            iv.visibility = View.VISIBLE
-                            tvIni.visibility = View.GONE
-                        }
-                    }
-                } catch (_: Exception) {}
-            }
+            loadAvatarFromUrl(photoUrl)
         }
 
         swipeRefresh = findViewById(R.id.swipeRefreshDash)
@@ -139,12 +142,31 @@ class DashboardActivity : AppCompatActivity() {
                 .setNegativeButton("Cancel", null)
                 .show()
         }
-        findViewById<View>(R.id.btnTopLogout).setOnClickListener(logoutListener)
-        findViewById<View>(R.id.btnAdminBellLogout).setOnClickListener(logoutListener)
 
-        findViewById<View>(R.id.btnTopMenu).setOnClickListener { showAddLeadDialog() }
+        findViewById<View>(R.id.btnTopLogout).setOnClickListener { openNotificationsCenter() }
+        findViewById<View>(R.id.btnAdminBellLogout).setOnClickListener { openNotificationsCenter() }
+
+        findViewById<View>(R.id.btnTopMenu).setOnClickListener {
+            val menuOpts = arrayOf(
+                "➕ Add New Lead",
+                "💬 Team Group & Colleague Hub",
+                "📷 Update My Profile Photo",
+                "🚪 Logout ($empName)"
+            )
+            AlertDialog.Builder(this)
+                .setTitle("RSB Quick Menu")
+                .setItems(menuOpts) { _, which ->
+                    when (which) {
+                        0 -> showAddLeadDialog()
+                        1 -> startActivity(Intent(this, TeamHubActivity::class.java))
+                        2 -> if (empId > 0) pickAvatarLauncher.launch("image/*")
+                        3 -> logoutListener.onClick(null)
+                    }
+                }
+                .show()
+        }
+
         findViewById<View>(R.id.btnAddLeadCircle).setOnClickListener { showAddLeadDialog() }
-        findViewById<View>(R.id.btnTopAddLead).setOnClickListener { showAddLeadDialog() }
         findViewById<View>(R.id.btnTopSearchCircle).setOnClickListener {
             findViewById<EditText>(R.id.etSearchLeads).requestFocus()
         }
@@ -189,9 +211,9 @@ class DashboardActivity : AppCompatActivity() {
         })
 
         findViewById<LinearLayout>(R.id.navPreHome).setOnClickListener {
-            updateBottomNavActive(R.id.navPreHome)
             if (isAdmin) {
                 findViewById<View>(R.id.sectionAdminRadar).visibility = View.VISIBLE
+                findViewById<View>(R.id.sectionPresalesHome).visibility = View.GONE
             } else {
                 findViewById<View>(R.id.sectionPresalesHome).visibility = View.VISIBLE
             }
@@ -200,22 +222,21 @@ class DashboardActivity : AppCompatActivity() {
             renderLeadsList()
         }
         findViewById<LinearLayout>(R.id.navPreLeads).setOnClickListener {
-            updateBottomNavActive(R.id.navPreLeads)
             findViewById<View>(R.id.sectionPresalesHome).visibility = View.GONE
             activeCategoryFilter = "ALL"
             tvLeadsSectionTitle.text = "My Leads"
             renderLeadsList()
         }
-        findViewById<LinearLayout>(R.id.navPreCall).setOnClickListener { openCallHistoryDialog() }
+        findViewById<LinearLayout>(R.id.navPreCall).setOnClickListener {
+            startActivity(Intent(this, CallHistoryActivity::class.java))
+        }
         findViewById<LinearLayout>(R.id.navPreVisits).setOnClickListener {
-            updateBottomNavActive(R.id.navPreVisits)
             findViewById<View>(R.id.sectionPresalesHome).visibility = View.GONE
             activeCategoryFilter = "VISITS"
             tvLeadsSectionTitle.text = "Site Visits"
             renderLeadsList()
         }
         findViewById<LinearLayout>(R.id.navPreWhatsApp).setOnClickListener {
-            updateBottomNavActive(R.id.navPreWhatsApp)
             val opts = arrayOf(
                 "Client WhatsApp Chats (My Leads)",
                 "Team Group & Colleague Chat / Call"
@@ -241,16 +262,62 @@ class DashboardActivity : AppCompatActivity() {
         liveHandler.post(liveSyncRunnable)
     }
 
-    private fun updateBottomNavActive(activeId: Int) {
-        val darkIds = listOf(R.id.navPreHome, R.id.navPreLeads, R.id.navPreVisits, R.id.navPreWhatsApp)
-        for (id in darkIds) {
-            findViewById<LinearLayout>(id).setBackgroundResource(if (id == activeId) R.drawable.bg_circle_white else R.drawable.bg_circle_dark)
-        }
-    }
-
     override fun onDestroy() {
         liveHandler.removeCallbacks(liveSyncRunnable)
         super.onDestroy()
+    }
+
+    private fun loadAvatarFromUrl(urlStr: String) {
+        val iv = findViewById<ImageView>(R.id.ivEmpAvatar)
+        val tvIni = findViewById<TextView>(R.id.tvEmpInitials)
+        thread {
+            try {
+                val sep = if (urlStr.contains("?")) "&" else "?"
+                val bmp = BitmapFactory.decodeStream(URL("$urlStr${sep}t=${System.currentTimeMillis()}").openStream())
+                if (bmp != null) {
+                    runOnUiThread {
+                        iv.setImageBitmap(bmp)
+                        iv.visibility = View.VISIBLE
+                        tvIni.visibility = View.GONE
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun uploadSelectedEmployeePhoto(uri: Uri) {
+        thread {
+            try {
+                val bmp = MediaStore.Images.Media.getBitmap(contentResolver, uri)
+                val baos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, 82, baos)
+                val imgBytes = baos.toByteArray()
+
+                val boundary = "----RSBBoundary${System.currentTimeMillis()}"
+                val conn = (URL("${ApiClient.CRM_API}?action=upload_emp_photo").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    doOutput = true
+                    setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                }
+                DataOutputStream(conn.outputStream).use { dos ->
+                    dos.writeBytes("--$boundary\r\n")
+                    dos.writeBytes("Content-Disposition: form-data; name=\"emp_id\"\r\n\r\n$empId\r\n")
+                    dos.writeBytes("--$boundary\r\n")
+                    dos.writeBytes("Content-Disposition: form-data; name=\"photo\"; filename=\"avatar.jpg\"\r\n")
+                    dos.writeBytes("Content-Type: image/jpeg\r\n\r\n")
+                    dos.write(imgBytes)
+                    dos.writeBytes("\r\n--$boundary--\r\n")
+                }
+                val respStr = conn.inputStream.bufferedReader().use { it.readText() }
+                val res = JSONObject(respStr)
+                val newUrl = res.optString("photo_url", "")
+                if (newUrl.startsWith("http")) {
+                    getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE).edit().putString("photo_url", newUrl).apply()
+                    loadAvatarFromUrl(newUrl)
+                    runOnUiThread { Toast.makeText(this, "Profile photo updated!", Toast.LENGTH_SHORT).show() }
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     private fun createNotifChannels() {
@@ -408,35 +475,25 @@ class DashboardActivity : AppCompatActivity() {
 
                 val stats = res.optJSONObject("stats")
                 if (stats != null) {
-                    val totLeads = stats.optInt("valid_leads", 0)
-                    findViewById<TextView>(R.id.tvMyTotalLeads).text = totLeads.toString()
-                    findViewById<TextView>(R.id.tvAdminHeroCount).text = totLeads.toString()
+                    val validCnt = stats.optInt("valid_leads", 0).toString()
+                    findViewById<TextView>(R.id.tvMyTotalLeads).text = validCnt
+                    findViewById<TextView>(R.id.tvAdminTotalValid).text = validCnt
                     findViewById<TextView>(R.id.tvDueToday).text = stats.optInt("due_today", 0).toString()
                     findViewById<TextView>(R.id.tvOverdue).text = stats.optInt("overdue", 0).toString()
                     findViewById<TextView>(R.id.tvTodayHotCount).text = stats.optInt("today_hot", 0).toString()
                     findViewById<TextView>(R.id.tvTodayNewCount).text = stats.optInt("today_new", 0).toString()
                     findViewById<TextView>(R.id.tvTodayCallDoneCount).text = stats.optInt("today_call_done", 0).toString()
                     findViewById<TextView>(R.id.tvNotInterestedCount).text = stats.optInt("not_interested", 0).toString()
-                    findViewById<TextView>(R.id.tvEmpMeetingsDone).text = "☆ ${stats.optInt("today_call_done", 0)} calls done today"
                 }
 
                 val freshPhoto = res.optString("emp_photo", "")
                 if (freshPhoto.startsWith("http")) {
-                    val iv = findViewById<ImageView>(R.id.ivEmpAvatar)
-                    val tvIni = findViewById<TextView>(R.id.tvEmpInitials)
-                    thread {
-                        try {
-                            val bmp = BitmapFactory.decodeStream(URL("$freshPhoto?t=${System.currentTimeMillis()}").openStream())
-                            if (bmp != null) {
-                                runOnUiThread {
-                                    iv.setImageBitmap(bmp)
-                                    iv.visibility = View.VISIBLE
-                                    tvIni.visibility = View.GONE
-                                }
-                            }
-                        } catch (_: Exception) {}
-                    }
+                    getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE).edit().putString("photo_url", freshPhoto).apply()
+                    loadAvatarFromUrl(freshPhoto)
                 }
+
+                empListJson = res.optJSONArray("employees") ?: JSONArray()
+                renderAdminRadar()
 
                 allLeads.clear()
                 val lArr = res.optJSONArray("leads") ?: JSONArray()
@@ -444,19 +501,19 @@ class DashboardActivity : AppCompatActivity() {
                     val o = lArr.getJSONObject(i)
                     allLeads.add(
                         LeadItem(
-                            id = o.optInt("id", 0),
-                            clientName = o.optString("client_name", "Client"),
-                            maskedPhone = o.optString("masked_phone", "+91 ••••••••"),
-                            projectName = o.optString("project_name", "Upper Kharadi"),
-                            bhk = o.optString("bhk", "2/3 BHK"),
-                            budget = o.optString("budget", "70 Lacs+"),
-                            priority = o.optString("priority", "Hot"),
-                            followupDate = o.optString("followup_date", ""),
-                            followupTime = o.optString("followup_time", ""),
-                            status = o.optString("status", "New Lead"),
-                            source = o.optString("source", "Meta Ads"),
-                            lastRemark = o.optString("last_remark", ""),
-                            ownerName = o.optString("owner_name", "Advisor")
+                            id = o.optInt("id"),
+                            clientName = o.optString("client_name"),
+                            maskedPhone = o.optString("masked_phone"),
+                            projectName = o.optString("project_name"),
+                            bhk = o.optString("bhk"),
+                            budget = o.optString("budget"),
+                            priority = o.optString("priority"),
+                            followupDate = o.optString("followup_date"),
+                            followupTime = o.optString("followup_time"),
+                            status = o.optString("status"),
+                            source = o.optString("source"),
+                            lastRemark = o.optString("last_remark"),
+                            ownerName = o.optString("owner_name")
                         )
                     )
                 }
@@ -465,63 +522,50 @@ class DashboardActivity : AppCompatActivity() {
                 if (firstLead != null) {
                     findViewById<TextView>(R.id.tvNextFollowupSub).text = "Next follow-up • ${firstLead.followupTime.ifEmpty { "Today" }}"
                     findViewById<TextView>(R.id.tvNextFollowupMain).text = "${firstLead.clientName} • ${firstLead.projectName}"
-                    findViewById<View>(R.id.btnQuickCallNext).setOnClickListener {
+                    findViewById<View>(R.id.btnNextFollowupCall).setOnClickListener {
                         val it = Intent(this, SoftphoneActivity::class.java)
                         it.putExtra("lead_id", firstLead.id)
                         it.putExtra("client_name", firstLead.clientName)
                         it.putExtra("masked_phone", firstLead.maskedPhone)
+                        it.putExtra("project_name", firstLead.projectName)
                         startActivity(it)
                     }
                 }
-
                 renderLeadsList()
-
-                empListJson = res.optJSONArray("employees") ?: JSONArray()
-                if (isAdmin) {
-                    renderAdminRadar()
-                }
             }
         }
     }
 
     private fun renderAdminRadar() {
         layoutAdminRadarRows.removeAllViews()
-        var inOfficeCnt = 0
         for (i in 0 until empListJson.length()) {
             val e = empListJson.getJSONObject(i)
-            val zone = e.optString("location_zone", "")
-            if (zone.contains("In Office", ignoreCase = true)) inOfficeCnt++
-
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(36, 28, 36, 28)
+                setPadding(34, 26, 34, 26)
                 setBackgroundResource(R.drawable.bg_card_white)
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 lp.setMargins(0, 0, 0, 18)
                 layoutParams = lp
             }
             val online = e.optBoolean("is_online", false)
-            val gps = e.optInt("gps_enabled", 0) == 1
+            val gpsOn = e.optInt("gps_enabled", 0) == 1
             val bat = e.optInt("battery_pct", -1)
-            val didRaw = e.optString("smartflo_did_number", "").replace(Regex("[^0-9]"), "")
+            val batStr = if (bat >= 0) "$bat%" else "N/A"
+            val didRaw = e.optString("smartflo_did_number", "")
             val didDisp = if (didRaw.length >= 10) "+91 ${didRaw.takeLast(10)}" else "Not Set"
 
-            val tv1 = TextView(this).apply {
-                text = "${e.optString("emp_name")} (${e.optString("emp_role")}) • ${if (online) "In office / Online" else "Offline"}"
+            val tv = TextView(this).apply {
+                text = "${e.optString("emp_name")} (${e.optString("emp_role")}) • ${if (online) "In office / Online" else "Offline"}\n" +
+                    "Virtual Line: $didDisp | Valid Leads: ${e.optInt("lead_count")}\n" +
+                    "◎ ${if (gpsOn) "GPS on" else "GPS off"}  •  📶 ${e.optString("network_status")}  •  🔋 $batStr\n" +
+                    "Zone: ${e.optString("location_zone")} (seen ${e.optString("last_seen_ist")})"
                 setTextColor(0xFF111834.toInt())
-                textSize = 14f
-                setTypeface(null, android.graphics.Typeface.BOLD)
+                textSize = 12f
             }
-            val tv2 = TextView(this).apply {
-                text = "Virtual Line: $didDisp  •  Leads: ${e.optInt("lead_count", 0)}\n◎ GPS ${if (gps) "on" else "off"}   •   📶 ${e.optString("network_status")}   •   🔋 ${if (bat >= 0) "$bat%" else "N/A"}\n${e.optString("location_zone")} (Seen: ${e.optString("last_seen_ist")})"
-                setTextColor(0xFF475569.toInt())
-                textSize = 11f
-            }
-            card.addView(tv1)
-            card.addView(tv2)
+            card.addView(tv)
             layoutAdminRadarRows.addView(card)
         }
-        findViewById<TextView>(R.id.tvRadarSummaryPill).text = "$inOfficeCnt in office • ${empListJson.length()} staff"
     }
 
     private fun renderLeadsList() {
@@ -529,36 +573,39 @@ class DashboardActivity : AppCompatActivity() {
         layoutLeadsContainer.removeAllViews()
 
         val filtered = allLeads.filter { ld ->
-            val matchSearch = q.isEmpty() || ld.clientName.lowercase().contains(q) || ld.projectName.lowercase().contains(q) || ld.maskedPhone.contains(q)
-            val stLow = ld.status.lowercase()
-            val prLow = ld.priority.lowercase()
-            val matchCat = when (activeCategoryFilter) {
-                "HOT" -> prLow == "hot" || stLow.contains("hot")
-                "NEW" -> stLow.contains("new")
-                "CALL_DONE" -> !stLow.contains("new") && !stLow.contains("not interested")
-                "NOT_INTERESTED" -> stLow.contains("not interested") || stLow.contains("lost")
-                "VISITS" -> stLow.contains("visit")
+            val catOk = when (activeCategoryFilter) {
+                "HOT" -> ld.priority.equals("Hot", true) || ld.status.contains("Hot", true)
+                "NEW" -> ld.status.contains("New", true)
+                "CALL_DONE" -> !ld.status.contains("New", true)
+                "NOT_INTERESTED" -> ld.status.contains("Not Interested", true) || ld.status.contains("Lost", true)
+                "VISITS" -> ld.status.contains("Visit", true)
                 else -> true
             }
-            matchSearch && matchCat
+            val searchOk = q.isEmpty() || ld.clientName.lowercase().contains(q) || ld.projectName.lowercase().contains(q) || ld.maskedPhone.contains(q)
+            catOk && searchOk
         }
 
         if (filtered.isEmpty()) {
             val emptyTv = TextView(this).apply {
                 text = "No leads found in this section."
                 setTextColor(0xFF64748B.toInt())
-                textSize = 13f
-                setPadding(20, 30, 20, 30)
+                setPadding(24, 36, 24, 36)
             }
             layoutLeadsContainer.addView(emptyTv)
             return
         }
 
-        val avatarBgs = arrayOf(R.drawable.bg_bento_peach, R.drawable.bg_bento_sky, R.drawable.bg_bento_lavender, R.drawable.bg_bento_mint)
+        val avatarBgs = intArrayOf(
+            R.drawable.bg_bento_peach,
+            R.drawable.bg_bento_sky,
+            R.drawable.bg_bento_lavender,
+            R.drawable.bg_bento_mint
+        )
+
         for ((idx, ld) in filtered.take(80).withIndex()) {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(36, 30, 36, 30)
+                setPadding(34, 28, 34, 28)
                 setBackgroundResource(R.drawable.bg_card_white)
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 lp.setMargins(0, 0, 0, 20)
@@ -575,49 +622,48 @@ class DashboardActivity : AppCompatActivity() {
                 }
             }
 
-            val topRow = LinearLayout(this).apply {
+            val badgeRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            val badgeStatus = TextView(this).apply {
+            val statusChip = TextView(this).apply {
                 text = ld.status
-                setTextColor(0xFF3F6212.toInt())
+                setTextColor(0xFF365314.toInt())
+                setBackgroundResource(R.drawable.bg_bento_lime)
+                setPadding(22, 7, 22, 7)
                 textSize = 10f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(22, 8, 22, 8)
-                setBackgroundResource(R.drawable.bg_bento_lime)
             }
-            val tvMetaTag = TextView(this).apply {
+            val metaIdTv = TextView(this).apply {
                 text = "#LEAD-${ld.id} • ${ld.source}"
                 setTextColor(0xFF64748B.toInt())
                 textSize = 10f
-                gravity = android.view.Gravity.END
+                gravity = Gravity.END
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
-            topRow.addView(badgeStatus)
-            topRow.addView(tvMetaTag)
-            card.addView(topRow)
+            badgeRow.addView(statusChip)
+            badgeRow.addView(metaIdTv)
+            card.addView(badgeRow)
 
-            // Client Initial Square + Name + Hot Badge (03-My-Leads_3)
             val midRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setPadding(0, 18, 0, 14)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 20, 0, 16)
             }
             val cParts = ld.clientName.trim().split(" ")
             val cIni = if (cParts.size >= 2) "${cParts[0].take(1)}${cParts[1].take(1)}".uppercase() else ld.clientName.take(2).uppercase()
-            val avatarSq = TextView(this).apply {
+            val iniBox = TextView(this).apply {
                 text = cIni
                 setTextColor(0xFF111834.toInt())
-                textSize = 14f
+                textSize = 15f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                gravity = android.view.Gravity.CENTER
+                gravity = Gravity.CENTER
                 setBackgroundResource(avatarBgs[idx % avatarBgs.size])
-                val alp = LinearLayout.LayoutParams(106, 106)
-                alp.setMargins(0, 0, 24, 0)
-                layoutParams = alp
+                val ilp = LinearLayout.LayoutParams(104, 104)
+                ilp.setMargins(0, 0, 24, 0)
+                layoutParams = ilp
             }
-            val nameCol = LinearLayout(this).apply {
+            val titleCol = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -629,47 +675,50 @@ class DashboardActivity : AppCompatActivity() {
             }
             val tvSub = TextView(this).apply {
                 text = "${ld.projectName} • ${ld.bhk} • ${ld.budget}"
-                setTextColor(0xFF64748B.toInt())
+                setTextColor(0xFF475569.toInt())
                 textSize = 12f
             }
-            nameCol.addView(tvTitle)
-            nameCol.addView(tvSub)
+            titleCol.addView(tvTitle)
+            titleCol.addView(tvSub)
 
-            val prioBadge = TextView(this).apply {
+            val prioChip = TextView(this).apply {
                 text = "☀ ${ld.priority}"
                 setTextColor(0xFF9A3412.toInt())
+                setBackgroundResource(R.drawable.bg_bento_peach)
+                setPadding(20, 7, 20, 7)
                 textSize = 10f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(20, 8, 20, 8)
-                setBackgroundResource(R.drawable.bg_bento_peach)
             }
-            midRow.addView(avatarSq)
-            midRow.addView(nameCol)
-            midRow.addView(prioBadge)
+            midRow.addView(iniBox)
+            midRow.addView(titleCol)
+            midRow.addView(prioChip)
             card.addView(midRow)
 
-            val tvTimePill = TextView(this).apply {
-                text = if (ld.followupDate.isNotEmpty()) "🕒  Follow-up ${ld.followupDate} ${ld.followupTime}" else "📞  ${ld.maskedPhone}"
+            val strip = TextView(this).apply {
+                text = "🕒  Follow-up ${ld.followupDate} ${ld.followupTime}"
                 setTextColor(0xFF111834.toInt())
+                setBackgroundResource(R.drawable.bg_pill_soft)
+                setPadding(26, 14, 26, 14)
                 textSize = 11f
-                setPadding(24, 14, 24, 14)
-                setBackgroundResource(R.drawable.bg_pill_white)
-                val tlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                tlp.setMargins(0, 0, 0, 16)
-                layoutParams = tlp
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                val slp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                slp.setMargins(0, 0, 0, 18)
+                layoutParams = slp
             }
-            card.addView(tvTimePill)
+            card.addView(strip)
 
             val btnRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
-            val btnCall = Button(this).apply {
-                text = "📞  Call ••${ld.maskedPhone.takeLast(3)}"
-                isAllCaps = false
+            val last3 = ld.maskedPhone.takeLast(3)
+            val btnCall = TextView(this).apply {
+                text = "📞  Call ••$last3"
                 setTextColor(0xFFFFFFFF.toInt())
-                textSize = 12f
                 setBackgroundResource(R.drawable.bg_pill_navy)
-                val blp = LinearLayout.LayoutParams(0, 102, 1f)
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                val blp = LinearLayout.LayoutParams(0, 96, 1f)
                 blp.setMargins(0, 0, 12, 0)
                 layoutParams = blp
                 setOnClickListener {
@@ -677,18 +726,20 @@ class DashboardActivity : AppCompatActivity() {
                     it.putExtra("lead_id", ld.id)
                     it.putExtra("client_name", ld.clientName)
                     it.putExtra("masked_phone", ld.maskedPhone)
+                    it.putExtra("project_name", ld.projectName)
                     startActivity(it)
                 }
             }
-            val btnWa = Button(this).apply {
+            val btnWa = TextView(this).apply {
                 text = "💬  WhatsApp"
-                isAllCaps = false
                 setTextColor(0xFF065F46.toInt())
+                setBackgroundResource(R.drawable.bg_pill_mint)
+                gravity = Gravity.CENTER
                 textSize = 12f
-                setBackgroundResource(R.drawable.bg_bento_mint)
-                val blp = LinearLayout.LayoutParams(0, 102, 1f)
-                blp.setMargins(12, 0, 0, 0)
-                layoutParams = blp
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                val wlp = LinearLayout.LayoutParams(0, 96, 1f)
+                wlp.setMargins(12, 0, 0, 0)
+                layoutParams = wlp
                 setOnClickListener {
                     val it = Intent(this@DashboardActivity, WhatsAppChatActivity::class.java)
                     it.putExtra("lead_id", ld.id)
@@ -699,34 +750,43 @@ class DashboardActivity : AppCompatActivity() {
             btnRow.addView(btnCall)
             btnRow.addView(btnWa)
             card.addView(btnRow)
+
             layoutLeadsContainer.addView(card)
         }
     }
 
-    private fun openCallHistoryDialog() {
-        Toast.makeText(this, "Loading Call History...", Toast.LENGTH_SHORT).show()
+    private fun openNotificationsCenter() {
+        Toast.makeText(this, "Loading Notifications...", Toast.LENGTH_SHORT).show()
         thread {
-            val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=call_history&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
+            val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=check_alerts&emp_id=$empId&is_admin=${if (isAdmin) 1 else 0}&_t=${System.currentTimeMillis()}")
             runOnUiThread {
-                val arr = res.optJSONArray("calls") ?: JSONArray()
+                val arr = res.optJSONArray("notifications") ?: JSONArray()
                 if (arr.length() == 0) {
-                    Toast.makeText(this, "No call history found yet.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "No new notifications right now.", Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
-                val rows = Array(arr.length()) { idx ->
-                    val c = arr.getJSONObject(idx)
-                    val dir = if (c.optString("call_mode").contains("IN")) "↙ Incoming" else "↗ Outgoing"
-                    "$dir • ${c.optString("client_name")} (${c.optString("masked_client_hash")})\n${c.optString("call_status")} • ${c.optString("duration_fmt")} • ${c.optString("time_ist")}"
+                val labels = Array(arr.length()) { idx ->
+                    val n = arr.getJSONObject(idx)
+                    val icon = if (n.optString("type") == "WHATSAPP") "💬" else "🔥"
+                    "$icon ${n.optString("title")}\n${n.optString("subtitle")} • ${n.optString("time_ist")}"
                 }
                 AlertDialog.Builder(this)
-                    .setTitle("Recent Call History")
-                    .setItems(rows) { _, which ->
+                    .setTitle("🔔 Notifications (${arr.length()})")
+                    .setItems(labels) { _, which ->
                         val chosen = arr.getJSONObject(which)
-                        val it = Intent(this, SoftphoneActivity::class.java)
-                        it.putExtra("lead_id", chosen.optInt("lead_id", 0))
-                        it.putExtra("client_name", chosen.optString("client_name", "Client"))
-                        it.putExtra("masked_phone", chosen.optString("masked_client_hash", "+91 ••••••••"))
-                        startActivity(it)
+                        val lid = chosen.optInt("lead_id", 0)
+                        if (chosen.optString("type") == "WHATSAPP") {
+                            val it = Intent(this, WhatsAppChatActivity::class.java)
+                            it.putExtra("lead_id", lid)
+                            it.putExtra("client_name", chosen.optString("title").removePrefix("WhatsApp: "))
+                            startActivity(it)
+                        } else {
+                            val it = Intent(this, LeadDetailActivity::class.java)
+                            it.putExtra("lead_id", lid)
+                            it.putExtra("client_name", chosen.optString("title").removePrefix("New Lead: "))
+                            it.putExtra("employees_json", empListJson.toString())
+                            startActivity(it)
+                        }
                     }
                     .setNegativeButton("Close", null)
                     .show()
@@ -735,40 +795,33 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun showAddLeadDialog() {
-        val wrap = LinearLayout(this).apply {
+        val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 28, 48, 12)
+            setPadding(44, 24, 44, 12)
         }
         val etName = EditText(this).apply { hint = "Client Full Name" }
         val etPhone = EditText(this).apply { hint = "10-Digit Mobile Number" }
-        val etProj = EditText(this).apply { hint = "Interested Project (e.g. Upper Kharadi)" }
-        wrap.addView(etName)
-        wrap.addView(etPhone)
-        wrap.addView(etProj)
+        val etProj = EditText(this).apply { hint = "Project Name (e.g. Upper Kharadi 2 BHK)" }
+        box.addView(etName)
+        box.addView(etPhone)
+        box.addView(etProj)
 
         AlertDialog.Builder(this)
-            .setTitle("Add New Lead")
-            .setView(wrap)
-            .setPositiveButton("Save & assign lead") { _, _ ->
-                val nm = etName.text.toString().trim()
-                val ph = etPhone.text.toString().trim()
-                val pr = etProj.text.toString().trim()
-                if (nm.isEmpty() || ph.length < 10) {
-                    Toast.makeText(this, "Enter valid name & 10-digit mobile", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
+            .setTitle("+ Add New Lead")
+            .setView(box)
+            .setPositiveButton("Save Lead") { _, _ ->
                 thread {
                     val body = JSONObject().apply {
                         put("action", "native_mobile_api")
                         put("sub", "add_lead")
-                        put("emp_id", empId)
-                        put("client_name", nm)
-                        put("phone", ph)
-                        put("project_name", if (pr.isEmpty()) "Upper Kharadi" else pr)
+                        put("client_name", etName.text.toString().trim())
+                        put("phone", etPhone.text.toString().trim())
+                        put("project_name", etProj.text.toString().trim())
+                        put("assigned_to", empId)
                     }
                     val res = ApiClient.postJson(ApiClient.CRM_API, body)
                     runOnUiThread {
-                        Toast.makeText(this, res.optString("message", "Lead added!"), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, res.optString("message", "Lead Saved!"), Toast.LENGTH_SHORT).show()
                         loadDashboardData()
                     }
                 }

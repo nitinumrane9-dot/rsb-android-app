@@ -37,5 +37,6 @@
             android:theme="@style/Theme.RSBTeleCRM.Dark" />
         <activity android:name=".WhatsAppChatActivity" android:exported="false" />
         <activity android:name=".TeamHubActivity" android:exported="false" />
+        <activity android:name=".CallHistoryActivity" android:exported="false" />
     </application>
 </manifest>

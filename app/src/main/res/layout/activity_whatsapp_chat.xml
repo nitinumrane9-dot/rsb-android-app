@@ -12,14 +12,16 @@
         android:padding="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <Button
+        <TextView
             android:id="@+id/btnBackWa"
-            android:layout_width="56dp"
-            android:layout_height="42dp"
-            android:text="Back"
-            android:textSize="10sp"
-            android:textColor="#FFFFFF"
-            android:backgroundTint="#1F2947" />
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_circle_dark"
+            android:gravity="center"
+            android:text="‹"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF" />
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -39,7 +41,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="+91 ••••••••"
-                android:textColor="#D1FAE5"
+                android:textColor="#F5B841"
                 android:textSize="11sp" />
         </LinearLayout>
         <Button
@@ -47,6 +49,7 @@
             android:layout_width="wrap_content"
             android:layout_height="38dp"
             android:text="My Chats"
+            android:textAllCaps="false"
             android:textColor="#111834"
             android:textStyle="bold"
             android:backgroundTint="#F5B841" />
@@ -64,9 +67,11 @@
             android:layout_height="38dp"
             android:layout_weight="1"
             android:text="Welcome Greeting"
+            android:textAllCaps="false"
             android:textColor="#111834"
+            android:textStyle="bold"
             android:textSize="11sp"
-            android:backgroundTint="#FDE047"
+            android:backgroundTint="#F5B841"
             android:layout_marginEnd="4dp" />
         <Button
             android:id="@+id/btnSendWaKit"
@@ -74,9 +79,11 @@
             android:layout_height="38dp"
             android:layout_weight="1"
             android:text="Send Project Details"
-            android:textColor="#065F46"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
             android:textSize="11sp"
-            android:backgroundTint="#A7F3D0"
+            android:backgroundTint="#111834"
             android:layout_marginStart="4dp" />
     </LinearLayout>
 
