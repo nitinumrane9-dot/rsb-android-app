@@ -78,7 +78,6 @@ class RsbLiveSyncService : Service() {
 
             val leadCh = NotificationChannel("rsb_new_lead_ring", "New Lead Incoming Ring", NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
-                setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), null)
             }
             nm.createNotificationChannel(leadCh)
 
@@ -97,15 +96,11 @@ class RsbLiveSyncService : Service() {
 
         thread {
             try {
-                // 1. Send GPS + Battery + Network Ping
-                val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-                var batPct = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-                if (batPct < 0) {
-                    val bIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                    val lv = bIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                    val sc = bIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-                    if (lv >= 0 && sc > 0) batPct = (lv * 100) / sc
-                }
+            startForeground(1001, notif)
+        } catch (_: Exception) {}
+        running = true
+        handler.post(syncRunnable)
+    }
 
                 val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                 val caps = cm.getNetworkCapabilities(cm.activeNetwork)
