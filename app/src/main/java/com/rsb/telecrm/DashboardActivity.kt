@@ -33,7 +33,6 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.widget.*
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -87,9 +86,11 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var etSearchLeads: EditText
     private lateinit var webAdminInlineMap: WebView
 
-    private val pickPhotoLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK && res.data?.data != null) {
-            uploadSelectedPhotoUri(res.data!!.data!!)
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 902 && resultCode == Activity.RESULT_OK && data?.data != null) {
+            uploadSelectedPhotoUri(data.data!!)
         }
     }
 
@@ -442,7 +443,8 @@ class DashboardActivity : AppCompatActivity() {
     private fun openGalleryForPhoto() {
         val it = Intent(Intent.ACTION_PICK)
         it.type = "image/*"
-        pickPhotoLauncher.launch(it)
+        @Suppress("DEPRECATION")
+        startActivityForResult(it, 902)
     }
 
     private fun uploadSelectedPhotoUri(uri: Uri) {
