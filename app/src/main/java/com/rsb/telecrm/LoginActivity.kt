@@ -47,7 +47,7 @@ class LoginActivity : AppCompatActivity() {
                 val res = ApiClient.postJson(ApiClient.CRM_API, payload)
                 runOnUiThread {
                     btnLogin.isEnabled = true
-                    btnLogin.text = "Sign In Now"
+                    btnLogin.text = "Sign in   ↗"
                     if (res.optString("status") == "success") {
                         val usr = res.getJSONObject("user")
                         prefs.edit()
