@@ -256,22 +256,20 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun setupNavigation() {
-        // Presales 5-Icon Floating Pill
-        findViewById<ImageView>(R.id.navPreHome).setOnClickListener { showPresalesTab(0) }
-        findViewById<ImageView>(R.id.navPreLeads).setOnClickListener { showPresalesTab(1) }
-        findViewById<ImageView>(R.id.navPreCall).setOnClickListener {
+        // Presales 5-Item Labeled Floating Pill (Home | Leads | Call | Visits | WhatsApp)
+        findViewById<LinearLayout>(R.id.navPreHome).setOnClickListener { showPresalesTab(0) }
+        findViewById<LinearLayout>(R.id.navPreLeads).setOnClickListener { showPresalesTab(1) }
+        findViewById<LinearLayout>(R.id.navPreCall).setOnClickListener {
             val first = allLeads.firstOrNull()
             if (first != null) openSoftphone(first) else Toast.makeText(this, "No leads available", Toast.LENGTH_SHORT).show()
         }
-        findViewById<ImageView>(R.id.navPreVisits).setOnClickListener { showPresalesTab(2) }
-        findViewById<ImageView>(R.id.navPreProfile).setOnClickListener {
-            if (isAdmin) {
-                navPresalesBar.visibility = View.GONE
-                navAdminBar.visibility = View.VISIBLE
-                showAdminTab(0)
-            } else {
-                showLogoutPrompt()
-            }
+        findViewById<LinearLayout>(R.id.navPreVisits).setOnClickListener { showPresalesTab(2) }
+        findViewById<LinearLayout>(R.id.navPreWhatsApp).setOnClickListener {
+            val it = Intent(this, WhatsAppChatActivity::class.java)
+            it.putExtra("lead_id", allLeads.firstOrNull()?.id ?: 0)
+            it.putExtra("client_name", "WhatsApp Chats")
+            it.putExtra("open_all_chats", true)
+            startActivity(it)
         }
 
         // Bento Cards Clicks
@@ -333,9 +331,9 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun showPresalesTab(idx: Int) {
         hideAllScreens()
-        val pHome = findViewById<ImageView>(R.id.navPreHome)
-        val pLeads = findViewById<ImageView>(R.id.navPreLeads)
-        val pVisits = findViewById<ImageView>(R.id.navPreVisits)
+        val pHome = findViewById<ImageView>(R.id.iconPreHome)
+        val pLeads = findViewById<ImageView>(R.id.iconPreLeads)
+        val pVisits = findViewById<ImageView>(R.id.iconPreVisits)
 
         pHome.setBackgroundResource(0); pHome.setColorFilter(0xFFFFFFFF.toInt())
         pLeads.setBackgroundResource(0); pLeads.setColorFilter(0xFFFFFFFF.toInt())
