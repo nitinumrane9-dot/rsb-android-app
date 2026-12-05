@@ -1,31 +1,531 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#F1F5F9">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="#00044A" android:padding="14dp">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                <TextView android:id="@+id/tvEmpHeader" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="👋 Executive" android:textColor="#FFFFFF" android:textSize="17sp" android:textStyle="bold" />
-                <TextView android:id="@+id/tvVirtualLine" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Official Line: +91 8065882821" android:textColor="#FBBF24" android:textSize="12sp" android:textStyle="bold" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F3F4F6">
+
+    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        android:id="@+id/swipeDashboard"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <!-- SCREEN 1: PROFILE & MY ACTIVITY (Matching Reference Image 1) -->
+            <ScrollView
+                android:id="@+id/screenHomeProfile"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:paddingBottom="95dp"
+                android:clipToPadding="false">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <!-- Top Bar -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="16dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="RSB Real Estate"
+                            android:textColor="#111827"
+                            android:textSize="18sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnTopSearch"
+                            android:layout_width="40dp"
+                            android:layout_height="40dp"
+                            android:text="🔍"
+                            android:gravity="center"
+                            android:background="@drawable/bg_card_white"
+                            android:layout_marginEnd="8dp" />
+
+                        <TextView
+                            android:id="@+id/btnNavLogout"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="Sign Out"
+                            android:textSize="11sp"
+                            android:textStyle="bold"
+                            android:textColor="#374151"
+                            android:paddingHorizontal="14dp"
+                            android:gravity="center"
+                            android:background="@drawable/bg_card_white" />
+                    </LinearLayout>
+
+                    <!-- Employee Photo & Details Header -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="18dp">
+
+                        <FrameLayout
+                            android:layout_width="112dp"
+                            android:layout_height="136dp"
+                            android:background="@drawable/bg_card_white"
+                            android:layout_marginEnd="16dp">
+
+                            <TextView
+                                android:id="@+id/tvEmpInitials"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:text="RS"
+                                android:textSize="32sp"
+                                android:textStyle="bold"
+                                android:textColor="#1E293B"
+                                android:gravity="center" />
+
+                            <ImageView
+                                android:id="@+id/ivEmpPhoto"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:scaleType="centerCrop"
+                                android:visibility="gone" />
+                        </FrameLayout>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:id="@+id/tvEmpName"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Advisor Name"
+                                android:textColor="#111827"
+                                android:textSize="22sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvEmpRole"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Property Advisor"
+                                android:textColor="#6B7280"
+                                android:textSize="12sp"
+                                android:layout_marginBottom="10dp" />
+
+                            <TextView
+                                android:id="@+id/tvEmpEmail"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="advisor@rsbrealty.in"
+                                android:textColor="#374151"
+                                android:textSize="12sp"
+                                android:layout_marginBottom="4dp" />
+
+                            <TextView
+                                android:id="@+id/tvEmpPhone"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="+91 8065882811"
+                                android:textColor="#111827"
+                                android:textStyle="bold"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- My Activity White Card -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:background="@drawable/bg_card_white"
+                        android:padding="18dp"
+                        android:layout_marginBottom="14dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="My Activity"
+                            android:textColor="#111827"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:layout_marginBottom="14dp" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvActLeads"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="0"
+                                    android:textColor="#111827"
+                                    android:textSize="22sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Active Leads"
+                                    android:textColor="#6B7280"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvActVisits"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="0"
+                                    android:textColor="#111827"
+                                    android:textSize="22sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Site Visits"
+                                    android:textColor="#6B7280"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+                                <TextView
+                                    android:id="@+id/tvActBooked"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="0"
+                                    android:textColor="#111827"
+                                    android:textSize="22sp"
+                                    android:textStyle="bold" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="Bookings"
+                                    android:textColor="#6B7280"
+                                    android:textSize="11sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 2x2 Pastel Tiles Grid (Lime, Mint, Coral, Sky) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:layout_marginBottom="12dp">
+
+                        <LinearLayout
+                            android:id="@+id/tileLeads"
+                            android:layout_width="0dp"
+                            android:layout_height="122dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:background="@drawable/bg_tile_lime"
+                            android:padding="16dp"
+                            android:layout_marginEnd="12dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Leads"
+                                android:textColor="#111827"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+                            <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+                            <TextView
+                                android:id="@+id/tvTileLeadsCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="#111827"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/tileSummary"
+                            android:layout_width="0dp"
+                            android:layout_height="122dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:background="@drawable/bg_tile_mint"
+                            android:padding="16dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Follow-Ups"
+                                android:textColor="#111827"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+                            <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+                            <TextView
+                                android:id="@+id/tvTileFollowCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="#111827"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <LinearLayout
+                            android:id="@+id/tileVisits"
+                            android:layout_width="0dp"
+                            android:layout_height="122dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:background="@drawable/bg_tile_coral"
+                            android:padding="16dp"
+                            android:layout_marginEnd="12dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Site Visits"
+                                android:textColor="#111827"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+                            <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+                            <TextView
+                                android:id="@+id/tvTileVisitsCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="#111827"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/tileMessages"
+                            android:layout_width="0dp"
+                            android:layout_height="122dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical"
+                            android:background="@drawable/bg_tile_sky"
+                            android:padding="16dp">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Messages"
+                                android:textColor="#111827"
+                                android:textSize="17sp"
+                                android:textStyle="bold" />
+                            <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+                            <TextView
+                                android:id="@+id/tvTileMsgCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="0"
+                                android:textColor="#111827"
+                                android:textSize="20sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- SCREEN 2: MY LEADS (Matching Reference Image 2 — Filter Pills + Clean Cards) -->
+            <LinearLayout
+                android:id="@+id/screenMyLeads"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="My Leads"
+                    android:textColor="#111827"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="12dp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:layout_marginBottom="10dp">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/chipAll"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="All Leads"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="#FFFFFF"
+                            android:background="#1E2225"
+                            android:paddingHorizontal="16dp"
+                            android:gravity="center"
+                            android:layout_marginEnd="8dp" />
+
+                        <TextView
+                            android:id="@+id/chipNew"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="New"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="#334155"
+                            android:background="#FFFFFF"
+                            android:paddingHorizontal="16dp"
+                            android:gravity="center"
+                            android:layout_marginEnd="8dp" />
+
+                        <TextView
+                            android:id="@+id/chipFollow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="Follow-up"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="#334155"
+                            android:background="#FFFFFF"
+                            android:paddingHorizontal="16dp"
+                            android:gravity="center"
+                            android:layout_marginEnd="8dp" />
+
+                        <TextView
+                            android:id="@+id/chipVisit"
+                            android:layout_width="wrap_content"
+                            android:layout_height="36dp"
+                            android:text="Site Visit"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:textColor="#334155"
+                            android:background="#FFFFFF"
+                            android:paddingHorizontal="16dp"
+                            android:gravity="center" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <EditText
+                    android:id="@+id/etSearchLeads"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:hint="Search by client or project name..."
+                    android:background="@drawable/bg_input_soft"
+                    android:paddingHorizontal="14dp"
+                    android:textSize="13sp"
+                    android:layout_marginBottom="10dp" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvLeads"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:paddingBottom="88dp"
+                    android:clipToPadding="false" />
             </LinearLayout>
-            <Button android:id="@+id/btnOpenAllWaChats" android:layout_width="wrap_content" android:layout_height="40dp" android:text="💬 WhatsApp" android:textSize="11sp" android:textStyle="bold" android:textColor="#020617" android:backgroundTint="#25D366" android:layout_marginEnd="6dp" />
-            <Button android:id="@+id/btnLogout" android:layout_width="wrap_content" android:layout_height="40dp" android:text="Exit" android:textSize="11sp" android:textColor="#FFFFFF" android:backgroundTint="#DC2626" />
-        </LinearLayout>
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="12dp">
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#0F172A" android:padding="10dp" android:orientation="vertical" android:layout_marginEnd="6dp">
-                <TextView android:id="@+id/tvFormLeadCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#FBBF24" android:textSize="20sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Valid Leads" android:textColor="#CBD5E1" android:textSize="11sp" />
+
+            <!-- SCREEN 3: LIVE FEED & MESSAGES (Matching Reference Image 3) -->
+            <LinearLayout
+                android:id="@+id/screenLiveFeed"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Live Feed"
+                    android:textColor="#111827"
+                    android:textSize="20sp"
+                    android:textStyle="bold"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginBottom="12dp" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvFeed"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:paddingBottom="88dp"
+                    android:clipToPadding="false" />
             </LinearLayout>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#0F172A" android:padding="10dp" android:orientation="vertical" android:layout_marginEnd="6dp">
-                <TextView android:id="@+id/tvFollowUpCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#34D399" android:textSize="20sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Follow-Ups" android:textColor="#CBD5E1" android:textSize="11sp" />
-            </LinearLayout>
-            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="#0F172A" android:padding="10dp" android:orientation="vertical">
-                <TextView android:id="@+id/tvVisitCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0" android:textColor="#60A5FA" android:textSize="20sp" android:textStyle="bold" />
-                <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Site Visits" android:textColor="#CBD5E1" android:textSize="11sp" />
-            </LinearLayout>
-        </LinearLayout>
-    </LinearLayout>
-    <EditText android:id="@+id/etSearchLeads" android:layout_width="match_parent" android:layout_height="46dp" android:hint="🔍 Search Leads..." android:background="#FFFFFF" android:paddingHorizontal="14dp" android:layout_margin="10dp" />
-    <androidx.swiperefreshlayout.widget.SwipeRefreshLayout android:id="@+id/swipeDashboard" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvLeads" android:layout_width="match_parent" android:layout_height="match_parent" android:paddingHorizontal="10dp" />
+
+        </FrameLayout>
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
-</LinearLayout>
+
+    <!-- FLOATING DARK PILL BOTTOM NAVIGATION (Matching Reference UI) -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="62dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="18dp"
+        android:background="@drawable/bg_pill_nav"
+        android:padding="6dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:elevation="10dp">
+
+        <TextView
+            android:id="@+id/btnNavHome"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:text="⊞"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:background="@drawable/bg_nav_active_circle"
+            android:textColor="#111827"
+            android:layout_marginEnd="8dp" />
+
+        <TextView
+            android:id="@+id/btnNavLeads"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:text="🏢"
+            android:textSize="17sp"
+            android:gravity="center"
+            android:textColor="#E5E7EB"
+            android:layout_marginEnd="8dp" />
+
+        <TextView
+            android:id="@+id/btnNavFeed"
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:text="💬"
+            android:textSize="17sp"
+            android:gravity="center"
+            android:textColor="#E5E7EB" />
+    </LinearLayout>
+</FrameLayout>

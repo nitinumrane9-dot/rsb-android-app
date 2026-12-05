@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "RSBTrueNativeCRM"
+rootProject.name = "RSBRealEstateApp"
 include ':app'

@@ -1,19 +1,119 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="#EFEAE2">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:background="#075E54" android:padding="10dp">
-        <Button android:id="@+id/btnWaBack" android:layout_width="wrap_content" android:layout_height="40dp" android:text="← Back" android:textColor="#FFFFFF" android:textStyle="bold" android:backgroundTint="#054C44" android:layout_marginEnd="10dp" />
-        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-            <TextView android:id="@+id/tvWaChatName" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Client" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/tvWaChatSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+91 ••••••••" android:textColor="#D1FAE5" android:textSize="11sp" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#EFEAE2">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="#1E2225"
+        android:padding="12dp">
+
+        <Button
+            android:id="@+id/btnWaBack"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="← Back"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:backgroundTint="#374151"
+            android:layout_marginEnd="10dp" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvWaChatName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Client Name"
+                android:textColor="#FFFFFF"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvWaChatSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="+91 ••••••••"
+                android:textColor="#D1D5DB"
+                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="#FFFFFF" android:padding="8dp">
-        <Button android:id="@+id/btnSendWelcomeTpl" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="📋 Welcome Template" android:textSize="11sp" android:textColor="#FFFFFF" android:backgroundTint="#4F46E5" android:layout_marginEnd="6dp" />
-        <Button android:id="@+id/btnSendBrochureLink" android:layout_width="0dp" android:layout_height="38dp" android:layout_weight="1" android:text="🏢 Send Intro" android:textSize="11sp" android:textColor="#020617" android:backgroundTint="#FBBF24" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="#FFFFFF"
+        android:padding="8dp">
+
+        <Button
+            android:id="@+id/btnSendWelcomeTpl"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:text="Welcome Greeting"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="#111827"
+            android:backgroundTint="#DDF69A"
+            android:layout_marginEnd="6dp" />
+
+        <Button
+            android:id="@+id/btnSendBrochureLink"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:text="Share Project Info"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:textColor="#111827"
+            android:backgroundTint="#AEEAD3" />
     </LinearLayout>
-    <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvWaMessages" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:padding="10dp" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:background="#F0F2F5" android:padding="8dp">
-        <EditText android:id="@+id/etWaMessageBox" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:hint="Type WhatsApp message..." android:background="#FFFFFF" android:paddingHorizontal="14dp" android:layout_marginEnd="8dp" />
-        <Button android:id="@+id/btnWaSendMsg" android:layout_width="wrap_content" android:layout_height="46dp" android:text="Send ➤" android:textColor="#FFFFFF" android:backgroundTint="#00A884" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvWaMessages"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:padding="10dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:background="#F3F4F6"
+        android:padding="8dp">
+
+        <EditText
+            android:id="@+id/etWaMessageBox"
+            android:layout_width="0dp"
+            android:layout_height="46dp"
+            android:layout_weight="1"
+            android:hint="Write a message..."
+            android:background="@drawable/bg_input_soft"
+            android:paddingHorizontal="14dp"
+            android:layout_marginEnd="8dp" />
+
+        <Button
+            android:id="@+id/btnWaSendMsg"
+            android:layout_width="wrap_content"
+            android:layout_height="46dp"
+            android:text="Send"
+            android:textAllCaps="false"
+            android:textStyle="bold"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#1E2225" />
     </LinearLayout>
 </LinearLayout>
