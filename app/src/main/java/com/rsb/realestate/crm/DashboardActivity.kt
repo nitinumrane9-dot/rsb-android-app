@@ -280,11 +280,6 @@ class DashboardActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        loadDashboardData()
-    }
-
     private fun bindViews() {
         swipeRefresh = findViewById(R.id.swipeDashboard)
         viewPresalesHome = findViewById(R.id.viewPresalesHome)
@@ -747,6 +742,7 @@ class DashboardActivity : AppCompatActivity() {
         layoutGpsRows.removeAllViews()
         employees.forEach { emp ->
             val initials = emp.name.split(" ").take(2).joinToString("") { it.take(1).uppercase() }
+            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             val row = TextView(this).apply {
                 text = "[$initials]  ${emp.name} (${emp.role})  •  ${emp.leadCount} Leads  •  Active"
                 textSize = 13f
@@ -754,7 +750,8 @@ class DashboardActivity : AppCompatActivity() {
                 setBackgroundColor(0xFFFFFFFF.toInt())
                 setPadding(32, 28, 32, 28)
             }
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            layoutTeamRows.addView(row, lp)
+
             val batTxt = if (emp.batteryPct >= 0) "🔋 ${emp.batteryPct}%" else "🔋 N/A"
             val gpsTxt = if (emp.gpsEnabled) "🎯 GPS ON" else "⚠️ GPS OFF"
             val netTxt = if (emp.isOnline) "📶 ${emp.networkStatus}" else "🔴 Offline"
