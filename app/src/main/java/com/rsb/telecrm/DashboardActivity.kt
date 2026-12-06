@@ -6,14 +6,22 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.location.LocationManager
 import android.media.RingtoneManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -51,6 +59,7 @@ class DashboardActivity : AppCompatActivity() {
     private val alertPollRunnable = object : Runnable {
         override fun run() {
             pollRealtimeAlerts()
+            if (!isAdmin && empId > 0) sendDirectTelemetry()
             alertHandler.postDelayed(this, 10000L)
         }
     }
@@ -76,10 +85,7 @@ class DashboardActivity : AppCompatActivity() {
         if (photoUrl.isNotEmpty()) loadProfileImage(photoUrl)
 
         requestRuntimePermissions()
-        if (!isAdmin && empId > 0) {
-            val svc = Intent(this, LocationTrackingService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc)
-        }
+        startLocationServiceSafely()
 
         val drawer = findViewById<DrawerLayout>(R.id.drawerLayout)
         findViewById<TextView>(R.id.btnOpenMenu).setOnClickListener { drawer.openDrawer(GravityCompat.START) }
@@ -181,6 +187,75 @@ class DashboardActivity : AppCompatActivity() {
         alertHandler.post(alertPollRunnable)
     }
 
+    private fun startLocationServiceSafely() {
+        if (isAdmin || empId <= 0) return
+        val hasFine = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!hasFine && !hasCoarse) return
+
+        try {
+            val svc = Intent(this, LocationTrackingService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc)
+            } else {
+                startService(svc)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun sendDirectTelemetry() {
+        val hasFine = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val gpsOn = try {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Exception) { false }
+
+        var lat = 0.0
+        var lng = 0.0
+        if (gpsOn && (hasFine || hasCoarse)) {
+            try {
+                val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                    ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                if (loc != null) {
+                    lat = loc.latitude
+                    lng = loc.longitude
+                }
+            } catch (_: Exception) {}
+        }
+
+        val batIntent = try { registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) } catch (_: Exception) { null }
+        val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val batPct = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
+
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val netStatus = try {
+            val nw = cm.activeNetwork
+            val caps = cm.getNetworkCapabilities(nw)
+            when {
+                caps == null -> "Offline"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WiFi Online"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data"
+                else -> "Online"
+            }
+        } catch (_: Exception) { "Online" }
+
+        Thread {
+            ApiClient.postJson(ApiClient.BASE_URL, JSONObject().apply {
+                put("sub", "ping")
+                put("emp_id", empId)
+                put("gps_enabled", if (gpsOn) 1 else 0)
+                put("battery_pct", batPct)
+                put("network_status", netStatus)
+                if (gpsOn && lat != 0.0) {
+                    put("lat", lat)
+                    put("lng", lng)
+                }
+            })
+        }.start()
+    }
+
     private fun requestRuntimePermissions() {
         val perms = mutableListOf(
             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -191,6 +266,36 @@ class DashboardActivity : AppCompatActivity() {
         val missing = perms.filter { ActivityCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 1001)
+        } else {
+            askBatteryWhitelistAndBackgroundLoc()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 1001) {
+            startLocationServiceSafely()
+            askBatteryWhitelistAndBackgroundLoc()
+        }
+    }
+
+    private fun askBatteryWhitelistAndBackgroundLoc() {
+        if (isAdmin) return
+        if (Build.VERSION.SDK_INT >= 29 &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            try {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 1002)
+            } catch (_: Exception) {}
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                        data = Uri.parse("package:$packageName")
+                    })
+                }
+            } catch (_: Exception) {}
         }
     }
 
@@ -321,6 +426,7 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun logoutNow() {
+        getSharedPreferences("RSB_CRM", Context.MODE_PRIVATE).edit().clear().apply()
         stopService(Intent(this, LocationTrackingService::class.java))
         Thread {
             if (!isAdmin && empId > 0) {
@@ -330,7 +436,6 @@ class DashboardActivity : AppCompatActivity() {
                 })
             }
             runOnUiThread {
-                getSharedPreferences("RSB_CRM", Context.MODE_PRIVATE).edit().clear().apply()
                 startActivity(Intent(this, LoginActivity::class.java))
                 finish()
             }
