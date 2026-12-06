@@ -26,7 +26,6 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <!-- Top Bar -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -70,17 +69,17 @@
                         android:gravity="center_vertical"
                         android:orientation="horizontal">
                         <FrameLayout
-                            android:layout_width="76dp"
-                            android:layout_height="76dp"
+                            android:layout_width="82dp"
+                            android:layout_height="88dp"
                             android:background="@drawable/bg_white_card">
                             <TextView
                                 android:id="@+id/tvEmpInitials"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent"
-                                android:background="#E2E8F0"
+                                android:background="#E0E7FF"
                                 android:gravity="center"
                                 android:text="RS"
-                                android:textColor="#0F172A"
+                                android:textColor="#1E1B4B"
                                 android:textSize="24sp"
                                 android:textStyle="bold" />
                             <ImageView
@@ -110,9 +109,17 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="2dp"
-                                android:text="Presales • +91 8065882811"
-                                android:textColor="#475569"
+                                android:text="Presales Executive"
+                                android:textColor="#64748B"
                                 android:textSize="12sp" />
+                            <TextView
+                                android:id="@+id/tvEmpCompanyLine"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:text="🎧 +91 8065882811 • RSB Real Estate"
+                                android:textColor="#334155"
+                                android:textSize="11sp" />
                             <TextView
                                 android:id="@+id/tvEmpLiveBadge"
                                 android:layout_width="wrap_content"
@@ -128,12 +135,65 @@
                         </LinearLayout>
                     </LinearLayout>
 
-                    <!-- Admin Direct Interactive Live Google Map Card (Visible only to Admin) -->
+                    <!-- Admin Navy Hero Card -->
+                    <LinearLayout
+                        android:id="@+id/cardAdminNavyHero"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="14dp"
+                        android:background="@drawable/bg_navy_hero"
+                        android:orientation="vertical"
+                        android:padding="18dp"
+                        android:visibility="gone">
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="Total valid leads"
+                                android:textColor="#CBD5E1"
+                                android:textSize="12sp" />
+                            <TextView
+                                android:id="@+id/btnAdminOpenRadar"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="#1E293B"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="4dp"
+                                android:text="📍 Live Google Map ↗"
+                                android:textColor="#FACC15"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                        <TextView
+                            android:id="@+id/tvAdminHeroLeads"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="0"
+                            android:textColor="#FFFFFF"
+                            android:textSize="34sp"
+                            android:textStyle="bold" />
+                        <TextView
+                            android:id="@+id/tvAdminHeroSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:text="● Live GPS Radar &amp; Meta Sync Active"
+                            android:textColor="#94A3B8"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <!-- Admin Direct Interactive Live Google Map Card -->
                     <LinearLayout
                         android:id="@+id/cardAdminLiveMap"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
+                        android:layout_marginTop="12dp"
                         android:background="@drawable/bg_white_card"
                         android:orientation="vertical"
                         android:padding="12dp"
@@ -147,7 +207,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="📍 Live Employee GPS &amp; Movement Route"
+                                android:text="🗺️ Google Maps Live Employee &amp; Route Tracker"
                                 android:textColor="#0F172A"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
@@ -158,7 +218,7 @@
                                 android:background="#050A30"
                                 android:paddingHorizontal="10dp"
                                 android:paddingVertical="5dp"
-                                android:text="Full Radar ↗"
+                                android:text="Full Map ↗"
                                 android:textColor="#FACC15"
                                 android:textSize="11sp"
                                 android:textStyle="bold" />
@@ -172,6 +232,7 @@
 
                     <!-- My Activity Summary Card -->
                     <LinearLayout
+                        android:id="@+id/cardMyActivity"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="14dp"
@@ -221,7 +282,7 @@
                             android:background="#E9F2C6"
                             android:orientation="vertical"
                             android:padding="14dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Todays Hot Lead ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/lblBento1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Todays Hot Lead ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
                             <TextView android:id="@+id/tvBentoHot" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="#FFFFFF" android:paddingHorizontal="12dp" android:paddingVertical="3dp" android:text="0" android:textColor="#0F172A" android:textSize="13sp" android:textStyle="bold" />
                         </LinearLayout>
                         <LinearLayout
@@ -233,7 +294,7 @@
                             android:background="#C7E8CA"
                             android:orientation="vertical"
                             android:padding="14dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Todays New Lead ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/lblBento2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Todays New Lead ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
                             <TextView android:id="@+id/tvBentoNew" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="#FFFFFF" android:paddingHorizontal="12dp" android:paddingVertical="3dp" android:text="0" android:textColor="#0F172A" android:textSize="13sp" android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>
@@ -252,7 +313,7 @@
                             android:background="#F2D4C2"
                             android:orientation="vertical"
                             android:padding="14dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Todays Call Done ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/lblBento3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Todays Call Done ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
                             <TextView android:id="@+id/tvBentoDone" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="#FFFFFF" android:paddingHorizontal="12dp" android:paddingVertical="3dp" android:text="0" android:textColor="#0F172A" android:textSize="13sp" android:textStyle="bold" />
                         </LinearLayout>
                         <LinearLayout
@@ -264,7 +325,7 @@
                             android:background="#D4E4F7"
                             android:orientation="vertical"
                             android:padding="14dp">
-                            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Not Interested ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
+                            <TextView android:id="@+id/lblBento4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Not Interested ↗" android:textColor="#1E293B" android:textSize="13sp" android:textStyle="bold" />
                             <TextView android:id="@+id/tvBentoNotInt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:background="#FFFFFF" android:paddingHorizontal="12dp" android:paddingVertical="3dp" android:text="0" android:textColor="#0F172A" android:textSize="13sp" android:textStyle="bold" />
                         </LinearLayout>
                     </LinearLayout>

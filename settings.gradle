@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "RSBTeleCRM"
-include ':app'
+include(":app")

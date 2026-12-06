@@ -25,10 +25,10 @@ import org.json.JSONObject
 
 class LocationTrackingService : Service(), LocationListener {
 
-    private var locManager: LocationManager? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var lastLat = 0.0
-    private var lastLng = 0.0
+    private var locationManager: LocationManager? = null
+    private var lastKnownLat = 0.0
+    private var lastKnownLng = 0.0
 
     private val pingRunnable = object : Runnable {
         override fun run() {
@@ -40,46 +40,45 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onCreate() {
         super.onCreate()
         startForegroundNotification()
-        locManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         startGpsUpdates()
         handler.post(pingRunnable)
     }
 
     private fun startForegroundNotification() {
-        val channelId = "rsb_gps_service"
+        val chId = "rsb_live_gps_channel"
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel(channelId, "RSB Live GPS & Attendance", NotificationManager.IMPORTANCE_LOW)
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
+            val ch = NotificationChannel(chId, "RSB Live GPS Attendance", NotificationManager.IMPORTANCE_LOW)
+            nm.createNotificationChannel(ch)
         }
-        val notif = NotificationCompat.Builder(this, channelId)
-            .setContentTitle("RSB Tele-CRM Live Radar")
-            .setContentText("Attendance & live field GPS active")
+        val notif = NotificationCompat.Builder(this, chId)
             .setSmallIcon(R.drawable.ic_rsb_launcher)
+            .setContentTitle("RSB Live Attendance & GPS Active")
+            .setContentText("Real-time location & office presence synced")
             .setOngoing(true)
             .build()
-        startForeground(1001, notif)
+        startForeground(101, notif)
     }
 
     private fun startGpsUpdates() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            return
+        locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                locationManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 3f, this, Looper.getMainLooper())
+                locationManager?.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 5f, this, Looper.getMainLooper())
+                val best = locationManager?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                    ?: locationManager?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                if (best != null) {
+                    lastKnownLat = best.latitude
+                    lastKnownLng = best.longitude
+                }
+            } catch (_: Exception) {}
         }
-        try {
-            locManager?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 5000L, 3f, this)
-            locManager?.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 5000L, 3f, this)
-            val lastG = locManager?.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: locManager?.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if (lastG != null) {
-                lastLat = lastG.latitude
-                lastLng = lastG.longitude
-            }
-        } catch (_: Exception) {}
     }
 
     override fun onLocationChanged(location: Location) {
-        lastLat = location.latitude
-        lastLng = location.longitude
+        lastKnownLat = location.latitude
+        lastKnownLng = location.longitude
         sendTelemetryPing()
     }
 
@@ -88,23 +87,34 @@ class LocationTrackingService : Service(), LocationListener {
     override fun onProviderDisabled(provider: String) { sendTelemetryPing() }
 
     private fun sendTelemetryPing() {
-        val prefs = getSharedPreferences("rsb_prefs", Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences("RSB_CRM", Context.MODE_PRIVATE)
         val empId = prefs.getInt("emp_id", 0)
         val isAdmin = prefs.getBoolean("is_admin", false)
         if (empId <= 0 || isAdmin) return
 
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val gpsOn = try {
-            (locManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) ||
-            (locManager?.isProviderEnabled(LocationManager.NETWORK_PROVIDER) == true)
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
         } catch (_: Exception) { false }
+
+        if (gpsOn && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                val loc = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                    ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+                if (loc != null) {
+                    lastKnownLat = loc.latitude
+                    lastKnownLng = loc.longitude
+                }
+            } catch (_: Exception) {}
+        }
 
         val batIntent = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val batPct = if (level >= 0 && scale > 0) (level * 100) / scale else -1
+        val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+        val batPct = if (level >= 0 && scale > 0) (level * 100 / scale) else -1
 
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val netStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        val netStatus = try {
             val nw = cm.activeNetwork
             val caps = cm.getNetworkCapabilities(nw)
             when {
@@ -113,30 +123,28 @@ class LocationTrackingService : Service(), LocationListener {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data"
                 else -> "Online"
             }
-        } else "Online"
+        } catch (_: Exception) { "Online" }
 
         Thread {
-            val payload = JSONObject().apply {
+            ApiClient.postJson(ApiClient.BASE_URL, JSONObject().apply {
                 put("sub", "ping")
                 put("emp_id", empId)
                 put("gps_enabled", if (gpsOn) 1 else 0)
                 put("battery_pct", batPct)
                 put("network_status", netStatus)
-                if (lastLat != 0.0 && lastLng != 0.0) {
-                    put("lat", lastLat)
-                    put("lng", lastLng)
+                if (gpsOn && lastKnownLat != 0.0) {
+                    put("lat", lastKnownLat)
+                    put("lng", lastKnownLng)
                 }
-            }
-            ApiClient.postJson(ApiClient.BASE_URL, payload)
+            })
         }.start()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
-    override fun onBind(intent: Intent?): IBinder? = null
-
     override fun onDestroy() {
         handler.removeCallbacks(pingRunnable)
-        try { locManager?.removeUpdates(this) } catch (_: Exception) {}
+        try { locationManager?.removeUpdates(this) } catch (_: Exception) {}
         super.onDestroy()
     }
+
+    override fun onBind(intent: Intent?): IBinder? = null
 }
