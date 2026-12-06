@@ -2,149 +2,164 @@ package com.rsb.telecrm
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import android.view.View
-import android.widget.*
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.concurrent.thread
 
 class LeadDetailActivity : AppCompatActivity() {
-    private var leadId = 0
-    private var empId = 0
-    private var empName = "Advisor"
-    private val empIds = mutableListOf<Int>()
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_lead_detail)
+        val lead = JSONObject(intent.getStringExtra("lead_json") ?: "{}")
+        val leadId = lead.optInt("id", 0)
+        val cName = lead.optString("client_name", "Buyer")
+        val prefs = getSharedPreferences("rsb_prefs", Context.MODE_PRIVATE)
+        val empId = prefs.getInt("emp_id", 0)
+        val empName = prefs.getString("emp_name", "Executive") ?: "Executive"
 
-        val prefs = getSharedPreferences("rsb_crm_prefs", Context.MODE_PRIVATE)
-        empId = prefs.getInt("emp_id", 0)
-        empName = prefs.getString("emp_name", "Advisor") ?: "Advisor"
-
-        leadId = intent.getIntExtra("lead_id", 0)
-        val cName = intent.getStringExtra("client_name") ?: "Client"
-        val mPhone = intent.getStringExtra("masked_phone") ?: "+91 ••••••••"
-        val proj = intent.getStringExtra("project_name") ?: "Project"
-        val bhk = intent.getStringExtra("bhk") ?: "2/3 BHK"
-        val budget = intent.getStringExtra("budget") ?: "70 Lacs+"
-        val src = intent.getStringExtra("source") ?: "Meta Ads"
-        val prio = intent.getStringExtra("priority") ?: "Hot"
-
-        findViewById<TextView>(R.id.tvDetailHeaderId).text = "Lead #$leadId"
-        findViewById<TextView>(R.id.tvDetailAvatar).text = cName.take(2).uppercase()
-        findViewById<TextView>(R.id.tvDetailClientName).text = cName
-        findViewById<TextView>(R.id.tvDetailSubInfo).text = "$src • $mPhone"
-        findViewById<TextView>(R.id.tvDetailProjectLine).text = "🏢 $proj • $bhk • $budget"
-        findViewById<TextView>(R.id.tvDetailPrioTag).text = prio
-
-        findViewById<View>(R.id.btnBackDetail).setOnClickListener { finish() }
-        findViewById<Button>(R.id.btnDetailCallNow).setOnClickListener {
-            val it = Intent(this, SoftphoneActivity::class.java)
-            it.putExtra("lead_id", leadId)
-            it.putExtra("client_name", cName)
-            it.putExtra("masked_phone", mPhone)
-            startActivity(it)
-        }
-        findViewById<Button>(R.id.btnDetailWhatsApp).setOnClickListener {
-            val it = Intent(this, WhatsAppChatActivity::class.java)
-            it.putExtra("lead_id", leadId)
-            it.putExtra("client_name", cName)
-            startActivity(it)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
         }
 
-        val spStatus = findViewById<Spinner>(R.id.spLeadStatus)
-        val statuses = arrayOf("New Lead", "Call Connected - Follow-up", "Ringing / Not Picked", "Interested - Hot Lead", "Qualified - Assigned to Sales", "Site Visit Scheduled", "Site Visit Done", "Negotiation / Cost Sheet Shared", "Booked / Closed Won", "Not Interested")
-        spStatus.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, statuses)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#050A30"))
+            setPadding(32, 36, 32, 36)
+        }
+        val btnBack = TextView(this).apply {
+            text = "←"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            setPadding(0, 0, 28, 0)
+            setOnClickListener { finish() }
+        }
+        val tvHead = TextView(this).apply {
+            text = "$cName (#LEAD-$leadId)"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+        }
+        header.addView(btnBack)
+        header.addView(tvHead)
+        root.addView(header)
 
-        val spPriority = findViewById<Spinner>(R.id.spLeadPriority)
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(32, 28, 32, 36)
+        }
+
+        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val btnCall = Button(this).apply {
+            text = "📞 Cloud Call (${lead.optString("masked_phone")})"
+            setBackgroundColor(Color.parseColor("#4F46E5"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 12, 0) }
+            setOnClickListener {
+                Toast.makeText(this@LeadDetailActivity, "Connecting Official Line...", Toast.LENGTH_SHORT).show()
+                Thread {
+                    val r = ApiClient.postJson(ApiClient.CALL_URL, JSONObject().apply {
+                        put("action", "initiate_virtual_call")
+                        put("lead_id", leadId)
+                        put("client_name", cName)
+                    })
+                    runOnUiThread {
+                        Toast.makeText(this@LeadDetailActivity, r.optString("message", "Call triggered"), Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }
+        }
+        val btnWa = Button(this).apply {
+            text = "💬 WhatsApp"
+            setBackgroundColor(Color.parseColor("#059669"))
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                startActivity(Intent(this@LeadDetailActivity, WhatsAppChatActivity::class.java).apply {
+                    putExtra("lead_id", leadId)
+                    putExtra("client_name", cName)
+                })
+            }
+        }
+        btnRow.addView(btnCall)
+        btnRow.addView(btnWa)
+        body.addView(btnRow)
+
+        val statuses = arrayOf("New Lead", "Ringing / Not Picked", "Call Connected - Follow-up", "Interested - Hot Lead", "Qualified - Assigned to Sales", "Site Visit Scheduled", "Site Visit Done", "Negotiation / Cost Sheet Shared", "Booked / Closed Won", "Not Interested / Lost", "Invalid / Wrong Number")
+        val spStatus = Spinner(this).apply {
+            adapter = ArrayAdapter(this@LeadDetailActivity, android.R.layout.simple_spinner_dropdown_item, statuses)
+            val idx = statuses.indexOf(lead.optString("status", "New Lead"))
+            if (idx >= 0) setSelection(idx)
+        }
+        body.addView(TextView(this).apply { text = "1. Call / Lead Status *"; setPadding(0, 24, 0, 6) })
+        body.addView(spStatus)
+
         val prios = arrayOf("Hot", "Warm", "Cold")
-        spPriority.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, prios)
+        val spPrio = Spinner(this).apply {
+            adapter = ArrayAdapter(this@LeadDetailActivity, android.R.layout.simple_spinner_dropdown_item, prios)
+        }
+        body.addView(TextView(this).apply { text = "2. Lead Priority"; setPadding(0, 18, 0, 6) })
+        body.addView(spPrio)
 
-        val spHandover = findViewById<Spinner>(R.id.spHandoverExec)
-        val execNames = mutableListOf("-- Keep With Me --")
-        empIds.add(0)
-        try {
-            val eArr = JSONArray(intent.getStringExtra("employees_json") ?: "[]")
-            for (i in 0 until eArr.length()) {
-                val eo = eArr.getJSONObject(i)
-                execNames.add("Assign to: ${eo.optString("emp_name")}")
-                empIds.add(eo.optInt("id", 0))
-            }
-        } catch (_: Exception) {}
-        spHandover.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, execNames)
+        val etFDate = EditText(this).apply { hint = "YYYY-MM-DD"; setText(lead.optString("followup_date", "")) }
+        val etFTime = EditText(this).apply { hint = "HH:MM (e.g. 18:30)"; setText(lead.optString("followup_time", "")) }
+        val etVDate = EditText(this).apply { hint = "Site Visit Date (YYYY-MM-DD)"; setText(lead.optString("site_visit_date", "")) }
+        val etBudget = EditText(this).apply { hint = "Client Budget (e.g. 85 Lacs)"; setText(lead.optString("budget", "")) }
+        val etBhk = EditText(this).apply { hint = "Preferred BHK (e.g. 2 BHK)"; setText(lead.optString("bhk", "")) }
+        val etRemark = EditText(this).apply { hint = "Enter conversation remark..." }
 
-        val etFDate = findViewById<EditText>(R.id.etFollowupDate)
-        val etFTime = findViewById<EditText>(R.id.etFollowupTime)
-        val etVisitDate = findViewById<EditText>(R.id.etSiteVisitDate)
-        val etBudget = findViewById<EditText>(R.id.etClientBudget)
-        val etBhk = findViewById<EditText>(R.id.etPreferredBhk)
-        val etRemark = findViewById<EditText>(R.id.etDetailRemark)
+        body.addView(TextView(this).apply { text = "3. Next Follow-up Date"; setPadding(0, 14, 0, 4) })
+        body.addView(etFDate)
+        body.addView(TextView(this).apply { text = "4. Follow-up Time"; setPadding(0, 14, 0, 4) })
+        body.addView(etFTime)
+        body.addView(TextView(this).apply { text = "5. Site Visit Date"; setPadding(0, 14, 0, 4) })
+        body.addView(etVDate)
+        body.addView(TextView(this).apply { text = "6. Client Budget"; setPadding(0, 14, 0, 4) })
+        body.addView(etBudget)
+        body.addView(TextView(this).apply { text = "7. Preferred BHK"; setPadding(0, 14, 0, 4) })
+        body.addView(etBhk)
+        body.addView(TextView(this).apply { text = "8. Call Remark *"; setPadding(0, 14, 0, 4) })
+        body.addView(etRemark)
 
-        etFDate.setText(intent.getStringExtra("followup_date") ?: "")
-        etFTime.setText(intent.getStringExtra("followup_time") ?: "")
-        etVisitDate.setText(intent.getStringExtra("site_visit_date") ?: "")
-        etBudget.setText(budget)
-        etBhk.setText(bhk)
-
-        findViewById<Button>(R.id.btnSaveLeadUpdate).setOnClickListener {
-            val selAssign = empIds.getOrElse(spHandover.selectedItemPosition) { 0 }
-            thread {
-                val body = JSONObject().apply {
-                    put("action", "native_mobile_api")
-                    put("sub", "update_lead")
-                    put("lead_id", leadId)
-                    put("emp_id", empId)
-                    put("emp_name", empName)
-                    put("lead_status", spStatus.selectedItem.toString())
-                    put("lead_priority", spPriority.selectedItem.toString())
-                    put("assigned_to", selAssign)
-                    put("followup_date", etFDate.text.toString().trim())
-                    put("followup_time", etFTime.text.toString().trim())
-                    put("site_visit_date", etVisitDate.text.toString().trim())
-                    put("client_budget", etBudget.text.toString().trim())
-                    put("preferred_bhk", etBhk.text.toString().trim())
-                    put("remark", etRemark.text.toString().trim())
-                }
-                val res = ApiClient.postJson(ApiClient.CRM_API, body)
-                runOnUiThread {
-                    Toast.makeText(this, res.optString("message", "Saved!"), Toast.LENGTH_SHORT).show()
-                    loadRemarksHistory()
-                }
+        val btnSave = Button(this).apply {
+            text = "💾 Save Call Status & Remark"
+            setBackgroundColor(Color.parseColor("#065F46"))
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                Thread {
+                    val res = ApiClient.postJson(ApiClient.BASE_URL, JSONObject().apply {
+                        put("sub", "update_lead")
+                        put("lead_id", leadId)
+                        put("emp_id", empId)
+                        put("emp_name", empName)
+                        put("lead_status", spStatus.selectedItem.toString())
+                        put("lead_priority", spPrio.selectedItem.toString())
+                        put("followup_date", etFDate.text.toString().trim())
+                        put("followup_time", etFTime.text.toString().trim())
+                        put("site_visit_date", etVDate.text.toString().trim())
+                        put("client_budget", etBudget.text.toString().trim())
+                        put("preferred_bhk", etBhk.text.toString().trim())
+                        put("remark", etRemark.text.toString().trim())
+                    })
+                    runOnUiThread {
+                        Toast.makeText(this@LeadDetailActivity, res.optString("message", "Saved!"), Toast.LENGTH_SHORT).show()
+                        finish()
+                    }
+                }.start()
             }
         }
+        body.addView(btnSave)
 
-        loadRemarksHistory()
-    }
-
-    private fun loadRemarksHistory() {
-        val box = findViewById<LinearLayout>(R.id.layoutRemarksHistory)
-        thread {
-            val res = ApiClient.getJson("${ApiClient.CRM_API}?action=native_mobile_api&sub=lead_remarks&lead_id=$leadId&_t=${System.currentTimeMillis()}")
-            runOnUiThread {
-                box.removeAllViews()
-                val arr = res.optJSONArray("remarks") ?: JSONArray()
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    val card = LinearLayout(this).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(28, 22, 28, 22)
-                        setBackgroundResource(R.drawable.bg_card_white)
-                        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                        lp.setMargins(0, 0, 0, 14)
-                        layoutParams = lp
-                    }
-                    val tv = TextView(this).apply {
-                        text = "${r.optString("lead_status")} • ${r.optString("time_ist")}\n${r.optString("remark_text")}"
-                        setTextColor(0xFF111834.toInt())
-                        textSize = 12f
-                    }
-                    card.addView(tv)
-                    box.addView(card)
-                }
-            }
-        }
+        val scroll = ScrollView(this).apply { addView(body) }
+        root.addView(scroll)
+        setContentView(root)
     }
 }

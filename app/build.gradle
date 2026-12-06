@@ -11,8 +11,8 @@ android {
         applicationId "com.rsb.telecrm"
         minSdk 24
         targetSdk 34
-        versionCode 12
-        versionName "7.3.0"
+        versionCode 77
+        versionName "7.7"
     }
 
     buildTypes {
@@ -21,19 +21,12 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-
     kotlinOptions {
         jvmTarget = '17'
-    }
-
-    lint {
-        abortOnError false
-        checkReleaseBuilds false
     }
 }
 
@@ -41,6 +34,7 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.12.0'
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'androidx.drawerlayout:drawerlayout:1.2.0'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
 }
