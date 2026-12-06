@@ -650,10 +650,11 @@
                                 android:paddingHorizontal="6dp"
                                 android:paddingBottom="6dp">
                                 <TextView
+                                    android:id="@+id/tvAdminMapHeaderLabel"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="📍 All Staff Live Map (30m Office Geofence)"
+                                    android:text="📍 All Staff Live Map (Office Geofence)"
                                     android:textColor="#111834"
                                     android:textStyle="bold"
                                     android:textSize="12sp" />

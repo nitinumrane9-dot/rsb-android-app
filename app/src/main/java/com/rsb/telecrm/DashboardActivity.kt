@@ -387,11 +387,7 @@ class DashboardActivity : AppCompatActivity() {
             addAction(LocationManager.PROVIDERS_CHANGED_ACTION)
             addAction(ConnectivityManager.CONNECTIVITY_ACTION)
         }
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(systemStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(systemStateReceiver, filter)
-        }
+        ContextCompat.registerReceiver(this, systemStateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
 
         requestPermissionsAndStartLocation()
         loadDashboardData()
@@ -507,6 +503,14 @@ class DashboardActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 901)
         }
         startActiveGpsTracking()
+        try {
+            val svcIt = Intent(this, LocationTrackingService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svcIt)
+            } else {
+                startService(svcIt)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun startActiveGpsTracking() {
@@ -697,8 +701,13 @@ class DashboardActivity : AppCompatActivity() {
                 }
 
                 empListJson = res.optJSONArray("employees") ?: JSONArray()
+                val geoObj = res.optJSONObject("office_geo")
+                val offLat = geoObj?.optDouble("lat", 18.5569678) ?: 18.5569678
+                val offLng = geoObj?.optDouble("lng", 73.9548516) ?: 73.9548516
+                val offRad = geoObj?.optInt("radius", 100) ?: 100
+                findViewById<TextView>(R.id.tvAdminMapHeaderLabel).text = "📍 All Staff Live Google Map (${offRad}m Office Boundary)"
                 renderAdminRadar()
-                renderAdminInlineMap()
+                renderAdminInlineMap(offLat, offLng, offRad)
 
                 allLeads.clear()
                 val lArr = res.optJSONArray("leads") ?: JSONArray()
@@ -740,22 +749,38 @@ class DashboardActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderAdminInlineMap() {
+    private fun renderAdminInlineMap(officeLat: Double, officeLng: Double, officeRad: Int) {
         if (!isAdmin) return
         val markersJs = StringBuilder()
-        var centerLat = 18.5569678
-        var centerLng = 73.9548516
+        var centerLat = officeLat
+        var centerLng = officeLng
         for (i in 0 until empListJson.length()) {
             val e = empListJson.getJSONObject(i)
             val lat = e.optDouble("last_lat", 0.0)
             val lng = e.optDouble("last_lng", 0.0)
             val online = e.optBoolean("is_online", false)
-            if (online && lat != 0.0 && lng != 0.0) {
-                centerLat = lat
-                centerLng = lng
+            val photoUrl = e.optString("emp_photo", "")
+            val routeArr = e.optJSONArray("route_points")
+            if (lat != 0.0 && lng != 0.0) {
+                if (online) {
+                    centerLat = lat
+                    centerLng = lng
+                }
                 val nm = e.optString("emp_name", "Staff").replace("'", "")
+                val ini = nm.take(2).uppercase()
                 val zn = e.optString("location_zone", "").replace("'", "")
-                markersJs.append("L.marker([$lat, $lng]).addTo(map).bindPopup('<b>$nm</b><br>$zn');\n")
+                val ringColor = if (online) "#10B981" else "#EF4444"
+                val stTag = if (online) "🟢 LIVE" else "🔴 OFFLINE"
+                val innerHtml = if (photoUrl.startsWith("http")) {
+                    "<img src='$photoUrl' style='width:38px;height:38px;border-radius:50%;object-fit:cover;border:3px solid $ringColor;box-shadow:0 3px 10px rgba(0,0,0,0.45);'/>"
+                } else {
+                    "<div style='width:38px;height:38px;border-radius:50%;background:#111834;color:#F5B841;font-weight:900;font-size:13px;display:flex;align-items:center;justify-content:center;border:3px solid $ringColor;box-shadow:0 3px 10px rgba(0,0,0,0.45);'>$ini</div>"
+                }
+                markersJs.append("var icon_$i = L.divIcon({className:'', html:\"$innerHtml\", iconSize:[42,42], iconAnchor:[21,21]});\n")
+                markersJs.append("L.marker([$lat, $lng], {icon: icon_$i}).addTo(map).bindPopup('<b>$nm ($stTag)</b><br>$zn');\n")
+                if (routeArr != null && routeArr.length() > 1) {
+                    markersJs.append("L.polyline(${routeArr.toString()}, {color:'#2563EB', weight:4, opacity:0.85}).addTo(map);\n")
+                }
             }
         }
         val html = """
@@ -765,8 +790,8 @@ class DashboardActivity : AppCompatActivity() {
             <style>html,body,#map{height:100%;margin:0;padding:0;}</style></head>
             <body><div id="map"></div><script>
             var map = L.map('map').setView([$centerLat, $centerLng], 15);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19}).addTo(map);
-            L.circle([18.5569678, 73.9548516], {color:'#059669',fillColor:'#10B981',fillOpacity:0.2,radius:30}).addTo(map).bindPopup('RSB Office (30m)');
+            L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',{maxZoom:20,attribution:'Google Maps'}).addTo(map);
+            L.circle([$officeLat, $officeLng], {color:'#059669',fillColor:'#10B981',fillOpacity:0.25,radius:$officeRad}).addTo(map).bindPopup('RSB Office (${officeRad}m)');
             $markersJs
             </script></body></html>
         """.trimIndent()
@@ -973,7 +998,8 @@ class DashboardActivity : AppCompatActivity() {
                 setBackgroundResource(R.drawable.bg_pill_navy)
                 textSize = 12f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, 114, 1f).apply { setMargins(0, 0, 12, 0) }
+                setPadding(16, 24, 16, 24)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 12, 0) }
                 setOnClickListener {
                     val it = Intent(this@DashboardActivity, SoftphoneActivity::class.java)
                     it.putExtra("lead_id", ld.id)
@@ -989,7 +1015,8 @@ class DashboardActivity : AppCompatActivity() {
                 setBackgroundResource(R.drawable.bg_pill_mint)
                 textSize = 12f
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                layoutParams = LinearLayout.LayoutParams(0, 114, 1f).apply { setMargins(12, 0, 0, 0) }
+                setPadding(16, 24, 16, 24)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(12, 0, 0, 0) }
                 setOnClickListener {
                     val it = Intent(this@DashboardActivity, WhatsAppChatActivity::class.java)
                     it.putExtra("lead_id", ld.id)
