@@ -1,172 +1,147 @@
 package com.rsbrealestate.telecrm
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class LoginActivity : AppCompatActivity() {
 
+    private lateinit var session: SessionManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val session = SessionManager(this)
+        session = SessionManager(this)
+        requestAllPermissions()
+
         if (session.isLoggedIn()) {
+            startPersistentTrackingIfEmployee()
             startActivity(Intent(this, DashboardActivity::class.java))
             finish()
             return
         }
 
-        val root = ScrollView(this).apply { setBackgroundColor(Color.parseColor("#F5F6FA")) }
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(container)
-
-        val hero = LinearLayout(this).apply {
+        val root = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0B132B"))
+            isFillViewport = true
+        }
+        val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(56, 72, 56, 72)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, 64f, 64f, 64f, 64f)
-            }
-        }
-
-        val brandRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val logoBox = TextView(this).apply {
-            text = "RSB"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F4B942"))
-                cornerRadius = 24f
-            }
-            layoutParams = LinearLayout.LayoutParams(108, 108).apply { setMargins(0, 0, 28, 0) }
+            setPadding(56, 72, 56, 72)
         }
-        val brandCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brandCol.addView(TextView(this).apply {
-            text = "RSB Real Estate"
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        brandCol.addView(TextView(this).apply {
-            text = "Tele-CRM • Pune"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 13f
-        })
-        brandRow.addView(logoBox)
-        brandRow.addView(brandCol)
-        hero.addView(brandRow)
 
         val badge = TextView(this).apply {
-            text = "🛡️  Secure staff login"
-            setTextColor(Color.parseColor("#E2E8F0"))
-            textSize = 12f
+            text = "RSB REAL ESTATE BUYERS • PUNE"
+            setTextColor(Color.parseColor("#F4B942"))
+            textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
-            setPadding(28, 14, 28, 14)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = 40f
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 48, 0, 28)
-            }
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 12)
         }
-        hero.addView(badge)
-
-        hero.addView(TextView(this).apply {
-            text = "Every lead.\nEvery call.\nOne pocket CRM."
+        val title = TextView(this).apply {
+            text = "Enterprise Tele-CRM"
             setTextColor(Color.WHITE)
-            textSize = 32f
+            textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
-            setLineSpacing(6f, 1.08f)
-        })
-        container.addView(hero)
-
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 8)
         }
-
-        val userBox = createInputCard("Login username", "Enter your username", false)
-        val passBox = createInputCard("Password", "Enter password", true)
-        form.addView(userBox.first)
-        form.addView(passBox.first)
-
-        val statusTxt = TextView(this).apply {
-            setTextColor(Color.parseColor("#DC2626"))
+        val subtitle = TextView(this).apply {
+            text = "Admin & Employee Official Cloud Calling Portal"
+            setTextColor(Color.parseColor("#94A3B8"))
             textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(8, 12, 8, 12)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 48)
         }
-        form.addView(statusTxt)
 
-        val signInBtn = Button(this).apply {
-            text = "Sign in   ↗"
-            isAllCaps = false
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(44, 48, 44, 48)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#111C3A"))
+                cornerRadius = 48f
+                setStroke(2, Color.parseColor("#1E293B"))
+            }
+        }
+
+        val userField = EditText(this).apply {
+            hint = "Username (e.g. sonam, test or admin)"
+            setHintTextColor(Color.parseColor("#64748B"))
             setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(36, 32, 36, 32)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0B132B"))
+                cornerRadius = 28f
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, 28)
+            }
+        }
+
+        val passField = EditText(this).apply {
+            hint = "Password"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setHintTextColor(Color.parseColor("#64748B"))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            setPadding(36, 32, 36, 32)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0B132B"))
+                cornerRadius = 28f
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                setMargins(0, 0, 0, 36)
+            }
+        }
+
+        val loginBtn = Button(this).apply {
+            text = "Sign In & Start Shift"
+            isAllCaps = false
+            setTextColor(Color.parseColor("#0B132B"))
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = 44f
+                setColor(Color.parseColor("#F4B942"))
+                cornerRadius = 32f
             }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 136).apply {
-                setMargins(0, 18, 0, 28)
-            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 132)
         }
-        form.addView(signInBtn)
 
-        val gpsInfo = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(36, 28, 36, 28)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 36f
-            }
-        }
-        gpsInfo.addView(TextView(this).apply {
-            text = "🟢  GPS & attendance auto-check-in"
-            setTextColor(Color.parseColor("#0F172A"))
+        val statusTxt = TextView(this).apply {
+            setTextColor(Color.parseColor("#FCA5A5"))
             textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        gpsInfo.addView(TextView(this).apply {
-            text = "Background location & attendance sync active after login"
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 12f
-            setPadding(0, 6, 0, 0)
-        })
-        form.addView(gpsInfo)
-        container.addView(form)
-        setContentView(root)
+            gravity = Gravity.CENTER
+            setPadding(0, 24, 0, 0)
+        }
 
-        signInBtn.setOnClickListener {
-            val u = userBox.second.text.toString().trim()
-            val p = passBox.second.text.toString().trim()
+        loginBtn.setOnClickListener {
+            val u = userField.text.toString().trim()
+            val p = passField.text.toString().trim()
             if (u.isEmpty() || p.isEmpty()) {
-                statusTxt.text = "Please enter both username and password."
+                statusTxt.text = "Please enter username and password"
                 return@setOnClickListener
             }
-            signInBtn.isEnabled = false
-            signInBtn.text = "Signing in..."
-            statusTxt.text = ""
-
+            loginBtn.isEnabled = false
+            loginBtn.text = "Signing in..."
             lifecycleScope.launch {
                 val res = ApiClient.postJson(
-                    ApiClient.BASE_BACKEND_URL,
-                    JSONObject().put("action", "native_mobile_api").put("sub", "login").put("username", u).put("password", p)
+                    ApiClient.MAIN_API_URL,
+                    JSONObject().put("sub", "login").put("username", u).put("password", p)
                 )
                 if (res.optString("status") == "success") {
                     val user = res.getJSONObject("user")
@@ -175,48 +150,56 @@ class LoginActivity : AppCompatActivity() {
                         user.optBoolean("is_admin", false),
                         user.optString("name", u),
                         user.optString("role", "Presales"),
-                        user.optString("virtual_line", "+91 8065882811"),
+                        user.optString("virtual_line", "+91 7965562217"),
                         user.optString("photo_url", "")
                     )
+                    startPersistentTrackingIfEmployee()
                     startActivity(Intent(this@LoginActivity, DashboardActivity::class.java))
                     finish()
                 } else {
-                    signInBtn.isEnabled = true
-                    signInBtn.text = "Sign in   ↗"
+                    loginBtn.isEnabled = true
+                    loginBtn.text = "Sign In & Start Shift"
                     statusTxt.text = res.optString("message", "Invalid credentials")
                 }
             }
         }
+
+        card.addView(userField)
+        card.addView(passField)
+        card.addView(loginBtn)
+        card.addView(statusTxt)
+        container.addView(badge)
+        container.addView(title)
+        container.addView(subtitle)
+        container.addView(card)
+        root.addView(container)
+        setContentView(root)
     }
 
-    private fun createInputCard(label: String, hintStr: String, isPass: Boolean): Pair<LinearLayout, EditText> {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(36, 24, 36, 24)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 36f
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 24)
+    private fun startPersistentTrackingIfEmployee() {
+        if (!session.isAdmin() && session.getEmpId() > 0) {
+            val svc = Intent(this, LocationTrackingService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(svc)
+            } else {
+                startService(svc)
             }
         }
-        card.addView(TextView(this).apply {
-            text = label
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 12f
-        })
-        val edit = EditText(this).apply {
-            hint = hintStr
-            setTextColor(Color.parseColor("#0F172A"))
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            background = null
-            setPadding(0, 10, 0, 4)
-            inputType = if (isPass) (InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD) else InputType.TYPE_CLASS_TEXT
+    }
+
+    private fun requestAllPermissions() {
+        val perms = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        card.addView(edit)
-        return Pair(card, edit)
+        val missing = perms.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)
+        }
     }
 }

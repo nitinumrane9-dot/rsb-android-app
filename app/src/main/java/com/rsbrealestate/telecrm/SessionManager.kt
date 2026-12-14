@@ -18,22 +18,21 @@ class SessionManager(context: Context) {
             .apply()
     }
 
-    fun updatePhotoUrl(url: String) {
-        prefs.edit().putString("photo_url", url).apply()
-    }
-
     fun isLoggedIn(): Boolean = prefs.getBoolean("logged_in", false)
     fun getEmpId(): Int = prefs.getInt("emp_id", 0)
     fun isAdmin(): Boolean = prefs.getBoolean("is_admin", false)
     fun getEmpName(): String = prefs.getString("emp_name", "Advisor") ?: "Advisor"
     fun getEmpRole(): String = prefs.getString("emp_role", "Presales") ?: "Presales"
-    fun getVirtualLine(): String = prefs.getString("virtual_line", "+91 8065882811") ?: "+91 8065882811"
+    fun getVirtualLine(): String = prefs.getString("virtual_line", "+91 7965562217") ?: "+91 7965562217"
     fun getPhotoUrl(): String = prefs.getString("photo_url", "") ?: ""
+    fun updatePhotoUrl(url: String) { prefs.edit().putString("photo_url", url).apply() }
 
-    fun getLastAlertKey(kind: String): String = prefs.getString("alert_$kind", "") ?: ""
-    fun setLastAlertKey(kind: String, value: String) {
-        prefs.edit().putString("alert_$kind", value).apply()
-    }
+    fun getLastLeadId(): Int = prefs.getInt("last_lead_id", 0)
+    fun setLastLeadId(id: Int) { prefs.edit().putInt("last_lead_id", id).apply() }
+    fun getLastWaId(): Int = prefs.getInt("last_wa_id", 0)
+    fun setLastWaId(id: Int) { prefs.edit().putInt("last_wa_id", id).apply() }
+    fun getLastTeamId(): Int = prefs.getInt("last_team_id", 0)
+    fun setLastTeamId(id: Int) { prefs.edit().putInt("last_team_id", id).apply() }
 
     fun logout() {
         prefs.edit().clear().apply()

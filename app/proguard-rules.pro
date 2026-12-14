@@ -1,1 +1,1 @@
-# RSB Proguard Rules
+# Keep all RSB Tele-CRM classes
