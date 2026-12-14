@@ -35,7 +35,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         val root = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#0B132B"))
+            setBackgroundColor(Color.parseColor("#F5F6FA"))
             isFillViewport = true
         }
         val container = LinearLayout(this).apply {
@@ -46,23 +46,23 @@ class LoginActivity : AppCompatActivity() {
 
         val badge = TextView(this).apply {
             text = "RSB REAL ESTATE BUYERS • PUNE"
-            setTextColor(Color.parseColor("#F4B942"))
+            setTextColor(Color.parseColor("#059669"))
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 12)
         }
         val title = TextView(this).apply {
-            text = "Enterprise Tele-CRM"
-            setTextColor(Color.WHITE)
+            text = "RSB Tele-CRM"
+            setTextColor(Color.parseColor("#0F172A"))
             textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 8)
         }
         val subtitle = TextView(this).apply {
-            text = "Admin & Employee Official Cloud Calling Portal"
-            setTextColor(Color.parseColor("#94A3B8"))
+            text = "Sign in to your official advisor account"
+            setTextColor(Color.parseColor("#64748B"))
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 48)
@@ -72,21 +72,22 @@ class LoginActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(44, 48, 44, 48)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#111C3A"))
+                setColor(Color.WHITE)
                 cornerRadius = 48f
-                setStroke(2, Color.parseColor("#1E293B"))
+                setStroke(2, Color.parseColor("#E2E8F0"))
             }
         }
 
         val userField = EditText(this).apply {
-            hint = "Username (e.g. sonam, test or admin)"
-            setHintTextColor(Color.parseColor("#64748B"))
-            setTextColor(Color.WHITE)
+            hint = "Username"
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#0F172A"))
             textSize = 15f
             setPadding(36, 32, 36, 32)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0B132B"))
+                setColor(Color.parseColor("#F8FAFC"))
                 cornerRadius = 28f
+                setStroke(2, Color.parseColor("#CBD5E1"))
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, 0, 0, 28)
@@ -96,13 +97,14 @@ class LoginActivity : AppCompatActivity() {
         val passField = EditText(this).apply {
             hint = "Password"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setHintTextColor(Color.parseColor("#64748B"))
-            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#94A3B8"))
+            setTextColor(Color.parseColor("#0F172A"))
             textSize = 15f
             setPadding(36, 32, 36, 32)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0B132B"))
+                setColor(Color.parseColor("#F8FAFC"))
                 cornerRadius = 28f
+                setStroke(2, Color.parseColor("#CBD5E1"))
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, 0, 0, 36)
@@ -110,26 +112,30 @@ class LoginActivity : AppCompatActivity() {
         }
 
         val loginBtn = Button(this).apply {
-            text = "Sign In & Start Shift"
+            text = "Sign In"
             isAllCaps = false
-            setTextColor(Color.parseColor("#0B132B"))
+            setTextColor(Color.WHITE)
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F4B942"))
+                setColor(Color.parseColor("#0F172A"))
                 cornerRadius = 32f
             }
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 132)
         }
 
         val statusTxt = TextView(this).apply {
-            setTextColor(Color.parseColor("#FCA5A5"))
+            setTextColor(Color.parseColor("#DC2626"))
             textSize = 13f
             gravity = Gravity.CENTER
             setPadding(0, 24, 0, 0)
         }
 
         loginBtn.setOnClickListener {
+            if (!hasAllRequiredPermissions()) {
+                showMandatoryPermissionDialog()
+                return@setOnClickListener
+            }
             val u = userField.text.toString().trim()
             val p = passField.text.toString().trim()
             if (u.isEmpty() || p.isEmpty()) {
@@ -158,7 +164,7 @@ class LoginActivity : AppCompatActivity() {
                     finish()
                 } else {
                     loginBtn.isEnabled = true
-                    loginBtn.text = "Sign In & Start Shift"
+                    loginBtn.text = "Sign In"
                     statusTxt.text = res.optString("message", "Invalid credentials")
                 }
             }
@@ -174,6 +180,44 @@ class LoginActivity : AppCompatActivity() {
         container.addView(card)
         root.addView(container)
         setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (session.isLoggedIn()) {
+            if (hasAllRequiredPermissions()) {
+                startPersistentTrackingIfEmployee()
+                startActivity(Intent(this, DashboardActivity::class.java))
+                finish()
+            } else {
+                showMandatoryPermissionDialog()
+            }
+        }
+    }
+
+    private fun hasAllRequiredPermissions(): Boolean {
+        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val bgOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        } else true
+        val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+        return fineOk && bgOk && notifOk
+    }
+
+    private fun showMandatoryPermissionDialog() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Permissions Required")
+            .setMessage("You are not allowed to use this app, you have to allow all permissions (Location: Allow all the time & Notifications).")
+            .setCancelable(false)
+            .setPositiveButton("Open Settings") { _, _ ->
+                val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = android.net.Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
+            }
+            .show()
     }
 
     private fun startPersistentTrackingIfEmployee() {

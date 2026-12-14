@@ -73,6 +73,16 @@ class DashboardActivity : AppCompatActivity() {
             return
         }
 
+        val fineOk = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val bgOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else true
+        if (!session.isAdmin() && (!fineOk || !bgOk)) {
+            startActivity(Intent(this, LoginActivity::class.java))
+            finish()
+            return
+        }
+
         if (!session.isAdmin() && session.getEmpId() > 0) {
             val svc = Intent(this, LocationTrackingService::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc)
@@ -259,10 +269,10 @@ class DashboardActivity : AppCompatActivity() {
             setMargins(0, 0, 0, 24)
         })
 
-        // Scrollable Dashboard Content with Extra Bottom Padding so Last Card Buttons are Fully Visible
+        // Scrollable Dashboard Content strictly ABOVE Bottom Navigation Bar so Dock never gets clipped
         val scroll = ScrollView(this).apply {
             clipToPadding = false
-            setPadding(36, 8, 36, 300)
+            setPadding(36, 8, 36, 48)
         }
         val contentCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -410,6 +420,7 @@ class DashboardActivity : AppCompatActivity() {
             RelativeLayout.LayoutParams.MATCH_PARENT
         ).apply {
             addRule(RelativeLayout.BELOW, topHeader.id)
+            addRule(RelativeLayout.ABOVE, bottomDock.id)
         })
 
         // Left Navigation Drawer (GPS Map shown ONLY to Admin)
