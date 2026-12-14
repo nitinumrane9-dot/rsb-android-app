@@ -25,11 +25,25 @@ class LocationTrackingService : Service() {
     private lateinit var locationCallback: LocationCallback
     private var lastLat = 0.0
     private var lastLng = 0.0
+    private var locationUpdatesActive = false
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        startForeground(7001, buildNotification("RSB Official Line & Shift Active"))
+        // [LOCATION FIX] Android 10+/14: foreground service must declare the "location" type, and
+        // starting it without permission throws SecurityException (app crash) -> stop safely instead.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(7001, buildNotification("RSB Official Line & Shift Active"), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else {
+                startForeground(7001, buildNotification("RSB Official Line & Shift Active"))
+            }
+        } catch (e: Exception) {
+            try { startForeground(7001, buildNotification("RSB Official Line & Shift Active")) } catch (e2: Exception) {
+                stopSelf()
+                return
+            }
+        }
 
         fusedClient = LocationServices.getFusedLocationProviderClient(this)
         locationCallback = object : LocationCallback() {
@@ -37,28 +51,44 @@ class LocationTrackingService : Service() {
                 val loc = result.lastLocation ?: return
                 lastLat = loc.latitude
                 lastLng = loc.longitude
-                serviceScope.launch { sendTelemetryPing() }
+                serviceScope.launch { try { sendTelemetryPing() } catch (e: Exception) { } }
             }
         }
 
         startHighAccuracyLocationUpdates()
         serviceScope.launch {
             while (isActive) {
-                sendTelemetryPing()
+                // [LOCATION FIX] Any error inside one ping must not kill the 15-second loop (or crash the app)
+                try { sendTelemetryPing() } catch (e: Exception) { }
                 delay(15000)
             }
         }
     }
 
     private fun startHighAccuracyLocationUpdates() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (locationUpdatesActive || !::fusedClient.isInitialized) return
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             return
         }
-        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10000L)
-            .setMinUpdateIntervalMillis(5000L)
-            .setMinUpdateDistanceMeters(5f)
-            .build()
-        fusedClient.requestLocationUpdates(req, locationCallback, Looper.getMainLooper())
+        try {
+            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10000L)
+                .setMinUpdateIntervalMillis(5000L)
+                .setMinUpdateDistanceMeters(5f)
+                .build()
+            fusedClient.requestLocationUpdates(req, locationCallback, Looper.getMainLooper())
+            locationUpdatesActive = true
+            // Send a first fix immediately instead of waiting for movement
+            fusedClient.lastLocation.addOnSuccessListener { loc ->
+                if (loc != null && lastLat == 0.0) {
+                    lastLat = loc.latitude
+                    lastLng = loc.longitude
+                    serviceScope.launch { try { sendTelemetryPing() } catch (e: Exception) { } }
+                }
+            }
+        } catch (e: SecurityException) {
+            locationUpdatesActive = false
+        }
     }
 
     private suspend fun sendTelemetryPing() {
@@ -116,12 +146,18 @@ class LocationTrackingService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // [LOCATION FIX] Service was started before permission was granted -> retry GPS updates on every start
+        startHighAccuracyLocationUpdates()
+        return START_STICKY
+    }
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         super.onDestroy()
-        fusedClient.removeLocationUpdates(locationCallback)
+        if (::fusedClient.isInitialized && ::locationCallback.isInitialized) {
+            try { fusedClient.removeLocationUpdates(locationCallback) } catch (e: Exception) { }
+        }
         serviceScope.cancel()
     }
 }

@@ -27,7 +27,9 @@ class LoginActivity : AppCompatActivity() {
         session = SessionManager(this)
         requestAllPermissions()
 
-        if (session.isLoggedIn()) {
+        // [LOCATION FIX] Employee without Location permission must not jump to Dashboard
+        // (Dashboard sends them back here -> endless loop, tracking never starts). Show permission dialog instead (onResume).
+        if (session.isLoggedIn() && (session.isAdmin() || hasLocationPermissions())) {
             startPersistentTrackingIfEmployee()
             startActivity(Intent(this, DashboardActivity::class.java))
             finish()
@@ -220,14 +222,26 @@ class LoginActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun hasLocationPermissions(): Boolean {
+        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val bgOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+        } else true
+        return fineOk && bgOk
+    }
+
     private fun startPersistentTrackingIfEmployee() {
         if (!session.isAdmin() && session.getEmpId() > 0) {
-            val svc = Intent(this, LocationTrackingService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(svc)
-            } else {
-                startService(svc)
-            }
+            // [LOCATION FIX] Android 14: starting a location foreground service without Location permission crashes the app
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+            try {
+                val svc = Intent(this, LocationTrackingService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(svc)
+                } else {
+                    startService(svc)
+                }
+            } catch (e: Exception) { }
         }
     }
 
@@ -244,6 +258,29 @@ class LoginActivity : AppCompatActivity() {
         }
         if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)
+        } else {
+            requestBackgroundLocationIfNeeded()
+        }
+    }
+
+    // [LOCATION FIX] "Allow all the time" (background location) was never requested by the app.
+    // Android 10+ requires it to be asked separately, only after foreground location is granted.
+    private fun requestBackgroundLocationIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 102)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101) {
+            requestBackgroundLocationIfNeeded()
+        }
+        if (session.isLoggedIn()) {
+            startPersistentTrackingIfEmployee()
         }
     }
 }
