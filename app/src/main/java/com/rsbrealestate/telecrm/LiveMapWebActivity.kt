@@ -43,6 +43,13 @@ class LiveMapWebActivity : RsbActivity() {
             runOnUiThread {
                 when (a) {
                     "back" -> finish()
+                    "refresh" -> { lastTrailAt = 0; refreshNow() }
+                    "ready" -> {
+                        ready = true
+                        val focus = intent.getIntExtra("emp_id", 0)
+                        if (focus > 0) web.evaluateJavascript("window.focusEmp($focus)", null)
+                        startPolling()
+                    }
                     else -> if (a.startsWith("gmaps:")) {
                         // Exact spot in the Google Maps app (or browser if the app is missing)
                         val ll = a.removePrefix("gmaps:")
@@ -51,13 +58,6 @@ class LiveMapWebActivity : RsbActivity() {
                         try { startActivity(gm) } catch (e: Exception) {
                             try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/maps/search/?api=1&query=$ll"))) } catch (e2: Exception) { }
                         }
-                    }
-                    "refresh" -> { lastTrailAt = 0; refreshNow() }
-                    "ready" -> {
-                        ready = true
-                        val focus = intent.getIntExtra("emp_id", 0)
-                        if (focus > 0) web.evaluateJavascript("window.focusEmp($focus)", null)
-                        startPolling()
                     }
                 }
             }

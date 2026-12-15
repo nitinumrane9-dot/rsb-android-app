@@ -26,8 +26,8 @@ class AdminWebActivity : RsbActivity() {
     private lateinit var web: WebView
     private var fileCb: ValueCallback<Array<Uri>>? = null
 
-    private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri>? ->
-        fileCb?.onReceiveValue(uris?.toTypedArray() ?: arrayOf())
+    private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        fileCb?.onReceiveValue(uris.toTypedArray())
         fileCb = null
     }
 
@@ -72,7 +72,7 @@ class AdminWebActivity : RsbActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
-            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
                 try { pickFile.launch("*/*") } catch (e: Exception) { fileCb = null; return false }
