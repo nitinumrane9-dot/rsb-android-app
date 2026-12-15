@@ -254,6 +254,10 @@ class LocationTrackingService : Service() {
     private fun phoneWarnings(): String {
         val w = ArrayList<String>()
         try {
+            if (SessionManager(this).isEmployee()) {
+                // Same live check as the setup screen: exactly which required setting is off
+                return PermissionGateActivity.missing(this).let { m -> if (m.isEmpty()) "" else "Not allowed: " + m.joinToString(", ") }
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED)
                 w.add("Location not 'Allow all the time'")

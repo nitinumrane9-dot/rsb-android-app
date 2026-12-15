@@ -46,7 +46,20 @@ class PermissionGateActivity : RsbActivity() {
 
         fun powerSaveOk(c: Context): Boolean = try { !(c.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode } catch (e: Exception) { true }
 
-        fun allRequiredOk(c: Context) = fineOk(c) && bgOk(c) && notifOk(c) && batteryOk(c) && popupOk(c) && gpsOk(c) && powerSaveOk(c)
+        fun allRequiredOk(c: Context) = missing(c).isEmpty()
+
+        /** Names of the required settings that are switched off right now (read live from the phone, cannot be faked). */
+        fun missing(c: Context): List<String> {
+            val m = ArrayList<String>()
+            if (!fineOk(c)) m.add("Location")
+            if (!bgOk(c)) m.add("Location: Allow all the time")
+            if (!notifOk(c)) m.add("Notifications")
+            if (!batteryOk(c)) m.add("Battery: No restrictions")
+            if (!popupOk(c)) m.add("Pop-up alerts")
+            if (!gpsOk(c)) m.add("Location (GPS) ON")
+            if (!powerSaveOk(c)) m.add("Power saving OFF")
+            return m
+        }
 
         private val AUTOSTART_BRANDS = listOf("xiaomi", "redmi", "poco", "oppo", "realme", "vivo", "iqoo", "oneplus", "huawei", "honor", "asus", "letv", "infinix", "tecno")
         fun needsAutostart(): Boolean = Build.MANUFACTURER.lowercase().let { m -> AUTOSTART_BRANDS.any { m.contains(it) } }
@@ -69,12 +82,14 @@ class PermissionGateActivity : RsbActivity() {
         col.addView(list, lpMW(18, 18, this))
         continueBtn = pillBtn("Continue", C.NAVY, Color.WHITE, R.drawable.ic_chevron, 54)
         continueBtn.setOnClickListener {
-            if (allRequiredOk(this)) {
+            render()
+            val miss = missing(this)
+            if (miss.isEmpty()) {
                 Background.ensureRunning(this)
                 startActivity(Intent(this, DashboardActivity::class.java))
                 finish()
             } else {
-                Toast.makeText(this, "Please allow all the steps first", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Still off: " + miss.joinToString(", "), Toast.LENGTH_LONG).show()
             }
         }
         col.addView(continueBtn)
@@ -90,9 +105,20 @@ class PermissionGateActivity : RsbActivity() {
         setContentView(scroll)
     }
 
+    // Re-check every 2 seconds so the ticks always match the phone's real settings
+    private val ticker = android.os.Handler(android.os.Looper.getMainLooper())
+    private val tick = object : Runnable { override fun run() { render(); ticker.postDelayed(this, 2000) } }
+
     override fun onResume() {
         super.onResume()
         render()
+        ticker.removeCallbacks(tick)
+        ticker.postDelayed(tick, 2000)
+    }
+
+    override fun onPause() {
+        ticker.removeCallbacks(tick)
+        super.onPause()
     }
 
     private fun render() {
