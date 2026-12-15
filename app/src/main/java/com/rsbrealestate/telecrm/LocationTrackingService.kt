@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -20,7 +21,9 @@ import android.os.PowerManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.*
+import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.*
+import kotlinx.coroutines.tasks.await
 import org.json.JSONObject
 
 /**
@@ -41,6 +44,16 @@ class LocationTrackingService : Service() {
     private var updatesOn = false
     private var loopsStarted = false
     private var wakeLock: PowerManager.WakeLock? = null
+    private var rawOn = false
+    // Second source straight from the GPS chip / mobile network: keeps working on phones
+    // (Samsung, Vivo, Oppo...) that slow down Google location when the screen is off.
+    private val rawListener = object : LocationListener {
+        override fun onLocationChanged(loc: Location) { onNewFix(loc) }
+        @Deprecated("Deprecated in Java")
+        override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) { }
+        override fun onProviderEnabled(provider: String) { }
+        override fun onProviderDisabled(provider: String) { }
+    }
 
     private val providerReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -127,6 +140,7 @@ class LocationTrackingService : Service() {
                 .build()
             fused.requestLocationUpdates(req, callback, Looper.getMainLooper())
             updatesOn = true
+            startRawUpdates()
             fused.lastLocation.addOnSuccessListener { loc -> if (loc != null && best == null) onNewFix(loc) }
         } catch (e: SecurityException) {
             updatesOn = false
@@ -135,9 +149,36 @@ class LocationTrackingService : Service() {
         }
     }
 
+    private fun startRawUpdates() {
+        if (rawOn || !hasFine()) return
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            if (lm.allProviders.contains(LocationManager.GPS_PROVIDER))
+                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 10000L, 0f, rawListener, Looper.getMainLooper())
+            if (lm.allProviders.contains(LocationManager.NETWORK_PROVIDER))
+                lm.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 20000L, 0f, rawListener, Looper.getMainLooper())
+            rawOn = true
+        } catch (e: SecurityException) { } catch (e: Exception) { }
+    }
+
+    /** No fresh fix for a while (screen off, phone in pocket): ask the phone for one right now. */
+    private suspend fun freshFixIfStale() {
+        val cur = best
+        if (cur != null && System.currentTimeMillis() - cur.time < 40000L) return
+        if (!hasFine() || !::fused.isInitialized) return
+        try {
+            val cts = CancellationTokenSource()
+            val loc = withTimeoutOrNull(20000L) {
+                fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token).await()
+            }
+            if (loc == null) cts.cancel() else onNewFix(loc)
+        } catch (e: SecurityException) { } catch (e: Exception) { }
+    }
+
     /** Keep the most useful fix: ignore very rough ones (> 100 m) unless we have nothing better that is recent. */
     private fun onNewFix(loc: Location) {
         val cur = best
+        if (cur != null && loc.time < cur.time - 1000L) return // older than what we already have
         val acc = if (loc.hasAccuracy()) loc.accuracy else 50f
         val curOld = cur == null || (System.currentTimeMillis() - cur.time) > 120000L
         if (acc <= 100f || curOld) {
@@ -171,6 +212,8 @@ class LocationTrackingService : Service() {
 
         val on = gpsOn() && hasFine()
         RsbNotify.locationOff(this, !on)
+        try { if (wakeLock?.isHeld != true) wakeLock?.acquire() } catch (e: Exception) { }
+        if (on) freshFixIfStale()
 
         val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val bat = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
@@ -189,6 +232,7 @@ class LocationTrackingService : Service() {
             .put("battery_pct", bat)
             .put("network_status", netLabel)
             .put("gps_enabled", if (on) 1 else 0)
+            .put("phone_warning", phoneWarnings())
             .put("device_model", (Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL).trim())
         val loc = best
         if (loc != null && on && (System.currentTimeMillis() - loc.time) < 5 * 60 * 1000L) {
@@ -206,6 +250,20 @@ class LocationTrackingService : Service() {
         }
     }
 
+    /** Settings on this phone that can stop location when the screen is off -> shown to Admin on the live map. */
+    private fun phoneWarnings(): String {
+        val w = ArrayList<String>()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED)
+                w.add("Location not 'Allow all the time'")
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !pm.isIgnoringBatteryOptimizations(packageName)) w.add("Battery not 'Unrestricted'")
+            if (pm.isPowerSaveMode) w.add("Power saving ON")
+        } catch (e: Exception) { }
+        return w.joinToString(", ")
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     // Employee swiped the app away from Recent apps -> come back in a few seconds
@@ -219,6 +277,7 @@ class LocationTrackingService : Service() {
         if (::fused.isInitialized && ::callback.isInitialized) {
             try { fused.removeLocationUpdates(callback) } catch (e: Exception) { }
         }
+        try { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(rawListener) } catch (e: Exception) { }
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (e: Exception) { }
         scope.cancel()
         // Android stopped us but the employee is still logged in -> start again soon

@@ -50,7 +50,7 @@ object AlertPoller {
             val ts = it.optLong("ts", 0L)
             if (ts > newest) newest = ts
             val type = it.optString("type")
-            if (last > 0 && ts > last && (type == "TEAM" || type == "GPS_ALERT")) fresh.add(it)
+            if (last > 0 && ts > last && (type == "TEAM" || type == "GPS_ALERT" || type == "ASSIGN" || type == "VISIT")) fresh.add(it)
         }
         if (last > 0 && fresh.isNotEmpty()) {
             if (fresh.size > 3) {

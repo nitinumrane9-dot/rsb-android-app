@@ -142,12 +142,13 @@ object RsbNotify {
         val target = when (type) {
             "GPS_ALERT" -> Intent(ctx, LiveMapActivity::class.java)
             "TEAM" -> Intent(ctx, TeamChatActivity::class.java)
+            "ASSIGN", "VISIT" -> if (item.optInt("lead_id", 0) > 0) Intent(ctx, LeadDetailActivity::class.java).putExtra("lead_id", item.optInt("lead_id")) else Intent(ctx, NotificationsActivity::class.java)
             else -> Intent(ctx, NotificationsActivity::class.java)
         }
         val key = item.optString("key", type + item.optLong("ts"))
         val pi = openAppPi(ctx, 8500 + (key.hashCode() and 0x3ff), target)
         val n = NotificationCompat.Builder(ctx, CH_TEAM)
-            .setSmallIcon(if (type == "GPS_ALERT") R.drawable.ic_place else R.drawable.ic_group)
+            .setSmallIcon(when (type) { "GPS_ALERT" -> R.drawable.ic_place; "ASSIGN" -> R.drawable.ic_person; "VISIT" -> R.drawable.ic_calendar; else -> R.drawable.ic_group })
             .setColor(C.NAVY)
             .setContentTitle(item.optString("title"))
             .setContentText(item.optString("subtitle"))

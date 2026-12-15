@@ -80,7 +80,7 @@ class NotificationsActivity : RsbActivity() {
     }
 
     private fun typeLabel(t: String): String = when (t) {
-        "LEAD" -> "Leads"; "WHATSAPP" -> "WhatsApp"; "TEAM" -> "Team"; "GPS_ALERT" -> "Staff"; else -> "Other"
+        "LEAD" -> "Leads"; "ASSIGN" -> "Assigned"; "VISIT" -> "Site visits"; "WHATSAPP" -> "WhatsApp"; "TEAM" -> "Team chat"; "GPS_ALERT" -> "Staff location"; else -> "Other"
     }
 
     private fun render() {
@@ -92,7 +92,7 @@ class NotificationsActivity : RsbActivity() {
 
         // Filter chips
         val types = mutableListOf("All")
-        listOf("LEAD", "WHATSAPP", "TEAM", "GPS_ALERT").forEach { t -> if (items.any { it.optString("type") == t }) types.add(typeLabel(t)) }
+        listOf("LEAD", "ASSIGN", "VISIT", "WHATSAPP", "TEAM", "GPS_ALERT").forEach { t -> if (items.any { it.optString("type") == t }) types.add(typeLabel(t)) }
         val chips = hbox()
         types.forEach { f ->
             chips.addView(chip(f, f == filter).apply { setOnClickListener { filter = f; render() } })
@@ -139,6 +139,8 @@ class NotificationsActivity : RsbActivity() {
             "LEAD" -> Triple(R.drawable.ic_add, C.NAVY, C.BUTTER)
             "WHATSAPP" -> Triple(R.drawable.ic_chat, C.WA, C.WA_BG)
             "GPS_ALERT" -> Triple(R.drawable.ic_place, C.RED, C.RED_BG)
+            "ASSIGN" -> Triple(R.drawable.ic_person, C.NAVY, C.BUTTER)
+            "VISIT" -> Triple(R.drawable.ic_calendar, C.GREEN, C.GREEN_BG)
             else -> Triple(R.drawable.ic_group, C.BLUE, C.BLUE_BG)
         }
         val r = hbox().apply {
@@ -166,6 +168,8 @@ class NotificationsActivity : RsbActivity() {
             "LEAD" -> if (lid > 0) startActivity(Intent(this, LeadDetailActivity::class.java).putExtra("lead_id", lid))
             "WHATSAPP" -> startActivity(Intent(this, WhatsAppChatActivity::class.java).putExtra("lead_id", lid))
             "GPS_ALERT" -> startActivity(Intent(this, LiveMapActivity::class.java))
+            "ASSIGN", "VISIT" -> if (lid > 0) startActivity(Intent(this, LeadDetailActivity::class.java).putExtra("lead_id", lid))
+                else startActivity(Intent(this, DashboardActivity::class.java).putExtra("tab", "LEADS"))
             else -> startActivity(Intent(this, TeamChatActivity::class.java))
         }
     }

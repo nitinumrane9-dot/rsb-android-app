@@ -11,12 +11,32 @@ android {
         applicationId "com.rsbrealestate.telecrm"
         minSdk 24
         targetSdk 34
-        versionCode 100
-        versionName "10.0"
+        versionCode 103
+        versionName "10.3"
+        // Google Maps key comes from the GitHub secret MAPS_API_KEY at build time (never written in the code)
+        manifestPlaceholders = [MAPS_API_KEY: (System.getenv("MAPS_API_KEY") ?: "")]
+    }
+
+    // One fixed signature for every build (GitHub secrets RSB_KEYSTORE_BASE64 + RSB_KEYSTORE_PASSWORD):
+    // new APKs install over the old app without uninstalling, and the Google key can be locked to this app.
+    def rsbKeystore = file("${rootDir}/rsb_release.p12")
+    def rsbKeyPass = System.getenv("RSB_KEYSTORE_PASSWORD") ?: ""
+    signingConfigs {
+        rsb {
+            storeFile rsbKeystore
+            storeType "pkcs12"
+            storePassword rsbKeyPass
+            keyAlias "rsbkey"
+            keyPassword rsbKeyPass
+        }
     }
 
     buildTypes {
+        debug {
+            if (rsbKeystore.exists() && rsbKeyPass != "") signingConfig signingConfigs.rsb
+        }
         release {
+            if (rsbKeystore.exists() && rsbKeyPass != "") signingConfig signingConfigs.rsb
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -36,5 +56,7 @@ dependencies {
     implementation 'com.google.android.material:material:1.11.0'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.7.0'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3'
     implementation 'com.google.android.gms:play-services-location:21.1.0'
+    implementation 'com.google.android.gms:play-services-maps:18.2.0'
 }

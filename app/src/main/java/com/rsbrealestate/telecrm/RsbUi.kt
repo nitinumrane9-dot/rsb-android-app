@@ -233,32 +233,43 @@ object RsbNav {
         )
         val bar = act.hbox().apply {
             gravity = Gravity.CENTER
-            background = act.roundBg(C.NAVY, 99)
-            setPadding(act.dp(6), act.dp(6), act.dp(6), act.dp(6))
+            background = act.roundBg(C.NAVY, 30)
+            setPadding(act.dp(8), act.dp(6), act.dp(8), act.dp(6))
             elevation = act.dpf(10f)
         }
         items.forEach { (key, res, label) ->
             val sel = key == selected
             val center = key == CALLS
-            val bg = when {
+            // Small pill only behind the icon (selected = white, Calls = gold); label always fully visible below it
+            val pillBg = when {
                 sel -> Color.WHITE
                 center -> C.GOLD
                 else -> Color.TRANSPARENT
             }
-            val fg = if (sel || center) C.NAVY else Color.WHITE
+            val iconColor = if (sel || center) C.NAVY else Color.WHITE
+            val labelColor = when {
+                sel -> Color.WHITE
+                center -> C.GOLD
+                else -> Color.parseColor("#AEB5CC")
+            }
+            val iconBox = FrameLayout(act).apply {
+                background = act.roundBg(pillBg, 16)
+                addView(act.icon(res, iconColor, 20), FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+            }
             val item = act.vbox().apply {
                 gravity = Gravity.CENTER
-                background = act.roundBg(bg, 99)
                 contentDescription = label
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(act.dp(60), act.dp(52)).apply {
-                    marginStart = act.dp(2); marginEnd = act.dp(2)
-                }
-                addView(act.icon(res, fg, 20))
-                addView(act.txt(label, 10f, if (sel || center) C.NAVY else Color.parseColor("#C9CEDD"), BOLD).apply {
-                    setPadding(0, act.dp(3), 0, 0)
-                })
+                setPadding(0, act.dp(4), 0, act.dp(4))
+                layoutParams = LinearLayout.LayoutParams(act.dp(62), ViewGroup.LayoutParams.WRAP_CONTENT)
+                addView(iconBox, LinearLayout.LayoutParams(act.dp(48), act.dp(30)))
+                addView(act.txt(label, 10f, labelColor, if (sel) BOLD else MEDIUM, 1).apply {
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    setPadding(0, act.dp(4), 0, 0)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 setOnClickListener { go(act, key) }
             }
             bar.addView(item)

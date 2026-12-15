@@ -25,6 +25,8 @@
         android:theme="@style/Theme.AppCompat.Light.NoActionBar"
         android:usesCleartextTraffic="false">
 
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${MAPS_API_KEY}" />
+
         <activity
             android:name=".LoginActivity"
             android:exported="true"
@@ -44,6 +46,8 @@
         <activity android:name=".WhatsAppChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".TeamChatActivity" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".LiveMapActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".LiveMapWebActivity" android:exported="false" android:screenOrientation="portrait" />
+        <activity android:name=".AdminWebActivity" android:exported="false" />
         <activity
             android:name=".NewLeadAlertActivity"
             android:exported="false"

@@ -175,7 +175,7 @@ class DashboardActivity : RsbActivity() {
         val first = session.getEmpName().split(" ").firstOrNull() ?: ""
         when (tab) {
             RsbNav.HOME -> { subTxt.text = greeting() + ","; titleTxt.text = if (session.isAdmin()) "Director" else first }
-            RsbNav.LEADS -> { subTxt.text = if (session.isAdmin()) "All form leads" else "Assigned to you"; titleTxt.text = "Leads" }
+            RsbNav.LEADS -> { subTxt.text = if (session.isAdmin()) "All leads" else "Assigned to you"; titleTxt.text = "Leads" }
             RsbNav.CALLS -> { subTxt.text = "Office line " + session.getVirtualLine(); titleTxt.text = "Calls" }
         }
         refreshDrawerSelection()
@@ -451,6 +451,7 @@ class DashboardActivity : RsbActivity() {
         val pc = prioColors(l.optString("priority"))
         tags.addView(pill(l.optString("priority"), pc.first, pc.second))
         if (l.optBoolean("is_duplicate")) { tags.addView(spacer(6, 1)); tags.addView(pill("Repeat enquiry", C.RED, C.RED_BG)) }
+        if (l.has("is_form_lead") && !l.optBoolean("is_form_lead")) { tags.addView(spacer(6, 1)); tags.addView(pill("Other enquiry", C.BLUE, C.BLUE_BG)) }
         c.addView(hScroll(tags))
         val info = listOf(l.optString("project_name"), l.optString("bhk"), l.optString("budget")).filter { it.isNotBlank() }.joinToString("  •  ")
         c.addView(txt(info, 12f, C.MUTED, REGULAR, 1).apply { setPadding(dp(2), dp(10), 0, 0) })
@@ -695,6 +696,19 @@ class DashboardActivity : RsbActivity() {
         if (session.isAdmin()) {
             group("Team")
             item("", R.drawable.ic_place, "Live team map", "Where everyone is now") { RsbNav.go(this, RsbNav.MAP) }
+            fun web(res: Int, label: String, sub: String, path: String) = item("", res, label, sub) {
+                startActivity(Intent(this, AdminWebActivity::class.java).putExtra("path", path).putExtra("title", label))
+            }
+            group("Admin panel")
+            web(R.drawable.ic_settings, "Full admin panel", "Everything from the website", "admin_dashboard.php")
+            web(R.drawable.ic_group, "Assign leads", "Filter, bulk assign, other enquiries", "admin_dashboard.php?tab=crm_leads")
+            web(R.drawable.ic_person, "Employees", "Add staff, roles, cloud numbers", "admin_dashboard.php?tab=manage_employees")
+            web(R.drawable.ic_place, "Live location report", "Office in/out, distance", "admin_dashboard.php?tab=employee_tracking")
+            web(R.drawable.ic_call, "Cloud calling setup", "Smartflo number for each employee", "api_click_to_call.php?action=smartflo_setup")
+            web(R.drawable.ic_home, "Home loan leads", "Loan applications", "admin_dashboard.php?tab=loan_leads")
+            web(R.drawable.ic_flag, "Facebook ads report", "Campaigns, ad sets, ads", "admin_dashboard.php?tab=meta_ads_report")
+            web(R.drawable.ic_calendar, "Projects", "All projects and brochures", "admin_dashboard.php?tab=view_projects")
+            web(R.drawable.ic_send, "Landing pages", "Website lead pages", "admin_dashboard.php?tab=landing_pages")
         } else {
             group("Phone")
             item("", R.drawable.ic_shield, "Phone setup", "Location, battery, alerts") {
