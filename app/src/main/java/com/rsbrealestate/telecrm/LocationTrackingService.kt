@@ -232,7 +232,7 @@ class LocationTrackingService : Service() {
             .put("battery_pct", bat)
             .put("network_status", netLabel)
             .put("gps_enabled", if (on) 1 else 0)
-            .put("phone_warning", phoneWarnings())
+            .put("phone_warning", phoneWarnings().also { RsbNotify.setupNeeded(this, if (PermissionGateActivity.allRequiredOk(this)) "" else it) })
             .put("device_model", (Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL).trim())
         val loc = best
         if (loc != null && on && (System.currentTimeMillis() - loc.time) < 5 * 60 * 1000L) {

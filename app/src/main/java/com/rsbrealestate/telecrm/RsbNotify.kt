@@ -6,6 +6,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
@@ -20,10 +22,12 @@ object RsbNotify {
     const val CH_WA = "rsb_whatsapp"
     const val CH_TEAM = "rsb_team_updates"
     const val CH_GPS = "rsb_location_off"
+    const val CH_STAFF = "rsb_staff_alerts"
 
     const val ID_SHIFT = 7001
     const val ID_ADMIN = 7003
     const val ID_GPS_OFF = 7010
+    const val ID_SETUP = 7012
 
     fun toneUri(ctx: Context): Uri = Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.rsb_lead_tone)
 
@@ -51,9 +55,23 @@ object RsbNotify {
         nm.createNotificationChannel(NotificationChannel(CH_TEAM, "Team updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Team messages and staff office in / out"
         })
+        nm.createNotificationChannel(NotificationChannel(CH_STAFF, "Staff alerts (office out, location off, logout)", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Admin: employee left office, turned location off, went offline or logged out"
+            enableVibration(true)
+        })
         nm.createNotificationChannel(NotificationChannel(CH_GPS, "Location is off", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Reminder to turn location back on"
         })
+    }
+
+    /** Colour RSB logo shown inside every notification (the small status-bar icon is the white RSB mark). */
+    private var logoBmp: Bitmap? = null
+    fun logo(ctx: Context): Bitmap? {
+        if (logoBmp == null) logoBmp = try {
+            val b = BitmapFactory.decodeResource(ctx.resources, R.drawable.rsb_logo)
+            if (b != null) Bitmap.createScaledBitmap(b, 192, 192, true) else null
+        } catch (e: Exception) { null }
+        return logoBmp
     }
 
     private fun canPost(ctx: Context): Boolean = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
@@ -64,7 +82,8 @@ object RsbNotify {
     fun shiftNotification(ctx: Context, text: String): Notification {
         ensureChannels(ctx)
         return NotificationCompat.Builder(ctx, CH_SHIFT)
-            .setSmallIcon(R.drawable.ic_notify)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
             .setColor(C.NAVY)
             .setContentTitle("RSB Real Estate")
             .setContentText(text)
@@ -91,7 +110,8 @@ object RsbNotify {
         }
         if (!canPost(ctx)) return
         val n = NotificationCompat.Builder(ctx, CH_LEAD)
-            .setSmallIcon(R.drawable.ic_notify)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
             .setColor(C.GOLD)
             .setContentTitle("New lead: $name")
             .setContentText(listOf(proj, lead.optString("source", "")).filter { it.isNotBlank() }.joinToString(" • "))
@@ -121,7 +141,8 @@ object RsbNotify {
         val name = m.optString("client_name", "Client")
         val pi = openAppPi(ctx, 8000 + (lid % 1000), Intent(ctx, WhatsAppChatActivity::class.java).putExtra("lead_id", lid).putExtra("client_name", name))
         val n = NotificationCompat.Builder(ctx, CH_WA)
-            .setSmallIcon(R.drawable.ic_chat)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
             .setColor(C.WA)
             .setContentTitle("$name replied on WhatsApp")
             .setContentText(m.optString("message_text", ""))
@@ -147,13 +168,15 @@ object RsbNotify {
         }
         val key = item.optString("key", type + item.optLong("ts"))
         val pi = openAppPi(ctx, 8500 + (key.hashCode() and 0x3ff), target)
-        val n = NotificationCompat.Builder(ctx, CH_TEAM)
-            .setSmallIcon(when (type) { "GPS_ALERT" -> R.drawable.ic_place; "ASSIGN" -> R.drawable.ic_person; "VISIT" -> R.drawable.ic_calendar; else -> R.drawable.ic_group })
+        val staff = type == "GPS_ALERT"
+        val n = NotificationCompat.Builder(ctx, if (staff) CH_STAFF else CH_TEAM)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
             .setColor(C.NAVY)
             .setContentTitle(item.optString("title"))
             .setContentText(item.optString("subtitle"))
             .setStyle(NotificationCompat.BigTextStyle().bigText(item.optString("subtitle")))
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (staff) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setGroup("rsb_updates")
             .setContentIntent(pi)
@@ -166,7 +189,8 @@ object RsbNotify {
         if (!canPost(ctx)) return
         val pi = openAppPi(ctx, 8499, Intent(ctx, NotificationsActivity::class.java))
         val n = NotificationCompat.Builder(ctx, CH_TEAM)
-            .setSmallIcon(R.drawable.ic_bell)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
             .setColor(C.NAVY)
             .setContentTitle("$count new team updates")
             .setContentText("Tap to see all updates")
@@ -178,6 +202,26 @@ object RsbNotify {
         try { NotificationManagerCompat.from(ctx).notify(69999, n) } catch (e: SecurityException) { }
     }
 
+    /** Employee switched off a required setting: keep reminding until the setup screen is complete. */
+    fun setupNeeded(ctx: Context, why: String) {
+        if (!SessionManager(ctx).isEmployee()) return
+        if (PermissionGateActivity.allRequiredOk(ctx)) { cancel(ctx, ID_SETUP); return }
+        ensureChannels(ctx)
+        if (!canPost(ctx)) return
+        val n = NotificationCompat.Builder(ctx, CH_GPS)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
+            .setColor(C.RED)
+            .setContentTitle("RSB app is locked")
+            .setContentText(if (why.isNotBlank()) "Allow again: $why" else "Open the app and allow all steps")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openAppPi(ctx, 7012, Intent(ctx, PermissionGateActivity::class.java)))
+            .build()
+        try { NotificationManagerCompat.from(ctx).notify(ID_SETUP, n) } catch (e: SecurityException) { }
+    }
+
     /** Employee turned GPS off: keep reminding until it is on again. */
     fun locationOff(ctx: Context, show: Boolean) {
         if (!show) { cancel(ctx, ID_GPS_OFF); return }
@@ -187,7 +231,8 @@ object RsbNotify {
             Intent(android.provider.Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val n = NotificationCompat.Builder(ctx, CH_GPS)
-            .setSmallIcon(R.drawable.ic_place)
+            .setSmallIcon(R.drawable.ic_stat_rsb)
+            .setLargeIcon(logo(ctx))
             .setColor(C.RED)
             .setContentTitle("Location is OFF")
             .setContentText("Please turn on Location. Your manager can't see you right now.")

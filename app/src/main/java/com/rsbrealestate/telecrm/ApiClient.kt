@@ -17,9 +17,15 @@ object ApiClient {
     @Volatile private var appCtx: Context? = null
     /** Set when the server says the sign-in is no longer valid (employee removed, app reinstalled...). */
     @Volatile var loginExpired = false
+    /** Download link of the new APK when the server says this app version is too old. */
+    @Volatile var updateUrl = ""
+    @Volatile private var versionCode = 0L
 
     fun init(ctx: Context) {
         if (appCtx == null) appCtx = ctx.applicationContext
+        if (versionCode == 0L) versionCode = try {
+            androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0))
+        } catch (e: Exception) { 0L }
     }
 
     /** POST JSON. The signed sign-in token is added automatically; the server never trusts emp_id / is_admin from the phone. */
@@ -29,6 +35,7 @@ object ApiClient {
             val tk = SessionManager(ctx).getToken()
             if (tk.isNotEmpty()) body.put("app_token", tk)
         }
+        if (!body.has("app_version")) body.put("app_version", versionCode)
         try {
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
@@ -44,6 +51,7 @@ object ApiClient {
             conn.disconnect()
             val json = JSONObject(text.trim().ifEmpty { "{}" })
             if (json.optString("code") == "login_required" && body.optString("sub") != "login") loginExpired = true
+            if (json.optString("code") == "update_required") updateUrl = json.optString("apk_url", "$BASE/rsb_app/RSB_CRM.apk")
             json
         } catch (e: Exception) {
             JSONObject().put("status", "error").put("offline", true).put("message", "No internet. Please check your connection.")

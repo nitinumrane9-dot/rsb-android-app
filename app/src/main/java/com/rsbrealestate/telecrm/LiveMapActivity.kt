@@ -47,7 +47,9 @@ class LiveMapActivity : RsbActivity() {
         val id: Int, val name: String, val role: String, val photo: String,
         val lat: Double, val lng: Double, val ageSec: Long, val online: Boolean, val gpsOn: Boolean,
         val battery: Int, val network: String, val speed: Double, val inOffice: Boolean, val officeDistM: Int,
-        val device: String, val firstIn: String, val lastOut: String, val kmToday: Double, val warning: String
+        val device: String, val firstIn: String, val lastOut: String, val kmToday: Double, val warning: String,
+        val gpsLive: Boolean, val devCount: Int, val movement: String, val lastSeenIst: String, val inOut: String,
+        val visits: Int, val charging: Boolean, val devices: JSONArray, val history: JSONArray
     ) {
         val hasPos: Boolean get() = Math.abs(lat) > 0.1 && Math.abs(lng) > 0.1
         val state: String get() = when {
@@ -210,7 +212,10 @@ class LiveMapActivity : RsbActivity() {
                 e.optDouble("lat", 0.0), e.optDouble("lng", 0.0), e.optLong("age_sec", -1), e.optBoolean("online"),
                 e.optBoolean("gps_on"), e.optInt("battery", -1), e.optString("network"), e.optDouble("speed_kmh", 0.0),
                 e.optBoolean("inside_office"), e.optInt("office_dist_m", 0), e.optString("device"),
-                e.optString("first_in"), e.optString("last_out"), e.optDouble("km_today", 0.0), e.optString("warning")
+                e.optString("first_in"), e.optString("last_out"), e.optDouble("km_today", 0.0), e.optString("warning"),
+                e.optString("gps_status") == "ON", e.optInt("devices_count", 0), e.optString("movement"),
+                e.optString("last_seen_ist"), e.optString("in_out"), e.optInt("visits", 0), e.optBoolean("charging"),
+                e.optJSONArray("devices") ?: JSONArray(), e.optJSONArray("device_history") ?: JSONArray()
             ))
         }
         team = list
@@ -500,6 +505,15 @@ class LiveMapActivity : RsbActivity() {
                 setPadding(0, dp(10), 0, 0)
                 addView(pill(st.first, st.second, st.third))
             })
+            // Same as the website: GPS ON/OFF + internet online/offline with logged-in device count
+            c.addView(hbox().apply {
+                setPadding(0, dp(6), 0, 0)
+                addView(pill(if (p.gpsLive) "GPS: ON" else "GPS: OFF", if (p.gpsLive) C.GREEN else C.RED, if (p.gpsLive) C.GREEN_BG else C.RED_BG))
+                addView(spacer(6, 1))
+                addView(pill(if (p.online) "Net: ONLINE (${p.devCount} device" + (if (p.devCount == 1) ")" else "s)") else "Net: OFFLINE",
+                    if (p.online) C.BLUE else C.RED, if (p.online) C.BLUE_BG else C.RED_BG))
+            })
+            if (p.movement.isNotBlank()) c.addView(txt(p.movement, 11f, C.MUTED, BOLD, 1).apply { setPadding(0, dp(6), 0, 0) })
             if (p.warning.isNotBlank()) c.addView(txt("⚠ " + p.warning, 11f, Color.parseColor("#B42318"), BOLD, 3).apply {
                 background = roundBg(Color.parseColor("#FDE7E7"), 12)
                 setPadding(dp(9), dp(7), dp(9), dp(7))
@@ -511,9 +525,9 @@ class LiveMapActivity : RsbActivity() {
                 addView(txt(v, 13f, C.TEXT, BOLD, 1))
                 addView(txt(l, 10f, C.HINT, MEDIUM, 1).apply { setPadding(0, dp(2), 0, 0) })
             }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
-            stat(if (p.battery >= 0) "${p.battery}%" else "–", "Battery")
+            stat(if (p.online && p.battery >= 0) "${p.battery}%" + (if (p.charging) " ⚡" else "") else "–", "Battery")
             stat(String.format("%.1f km", p.kmToday), "Today")
-            stat(if (p.online) ago(p.ageSec) else "–", "Last ping")
+            stat(ago(p.ageSec), "Last seen")
             c.addView(stats)
             cardRow.addView(c, LinearLayout.LayoutParams(dp(268), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(10) })
         }
@@ -524,8 +538,10 @@ class LiveMapActivity : RsbActivity() {
         val p = team.firstOrNull { it.id == selected } ?: return
         val dist = if (p.inOffice) "Inside" else if (p.officeDistM >= 1000) String.format("%.1f km", p.officeDistM / 1000.0) else if (p.officeDistM > 0) "${p.officeDistM} m" else "–"
         val items = listOf(
-            "FIRST IN" to p.firstIn.ifBlank { "–" }, "LAST OUT" to p.lastOut.ifBlank { "–" },
-            "FROM OFFICE" to dist, "NETWORK" to p.network.ifBlank { "–" },
+            "FIRST ENTRY" to p.firstIn.ifBlank { "–" }, "LAST EXIT" to p.lastOut.ifBlank { "–" },
+            "IN / OUT TIME" to p.inOut.ifBlank { "–" }, "TRAVELLED" to String.format("%.2f km", p.kmToday),
+            "VISITS" to p.visits.toString(), "FROM OFFICE" to dist,
+            "NETWORK" to (if (p.online) p.network.ifBlank { "Online" } else "Offline"), "LAST SEEN" to p.lastSeenIst.ifBlank { "–" },
             "PHONE" to p.device.ifBlank { "–" }, "ROUTE TODAY" to (if (trailCount > 1) "$trailCount points" else "No route yet")
         )
         var i = 0
@@ -543,9 +559,50 @@ class LiveMapActivity : RsbActivity() {
             detailBox.addView(r)
             i += 2
         }
+        renderDevices(p)
         if (p.hasPos) detailBox.addView(pillBtn("Open in Google Maps", C.NAVY, Color.WHITE, R.drawable.ic_place, 48).apply {
             setOnClickListener { openInGoogleMaps(p.id) }
         }, lpMW(12, 0, this))
+    }
+
+    /** Logged-in phones right now + device-wise last seen history (same as the website radar). */
+    private fun renderDevices(p: Person) {
+        detailBox.addView(txt("LOGGED-IN DEVICE (${p.devices.length()})", 10f, C.HINT, BOLD, 1).apply { setPadding(dp(2), dp(14), 0, dp(4)) })
+        if (p.devices.length() == 0) {
+            detailBox.addView(txt("Currently not logged in (0 active devices) • Last seen " + p.lastSeenIst.ifBlank { "–" }, 12f, C.MUTED, BOLD, 3).apply {
+                background = roundBg(C.BG, 14)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+            }, lpMW(4, 0, this))
+        }
+        for (i in 0 until p.devices.length()) {
+            val d = p.devices.optJSONObject(i) ?: continue
+            detailBox.addView(vbox().apply {
+                background = roundBg(C.GREEN_BG, 14)
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                addView(hbox().apply {
+                    addView(txt(d.optString("label"), 13f, C.TEXT, BOLD, 2), lpWeight(this@LiveMapActivity))
+                    addView(pill("ACTIVE NOW", Color.WHITE, C.GREEN))
+                })
+                addView(txt("IP: " + d.optString("ip") + " • Login: " + d.optString("login"), 11f, C.MUTED, MEDIUM, 2).apply { setPadding(0, dp(4), 0, 0) })
+                addView(txt("Last seen: " + d.optString("last_seen") + " IST", 11f, C.GREEN, BOLD, 1).apply { setPadding(0, dp(2), 0, 0) })
+            }, lpMW(4, 0, this))
+        }
+        if (p.history.length() > 0) {
+            detailBox.addView(txt("DEVICE-WISE LAST SEEN HISTORY (${p.history.length()})", 10f, C.HINT, BOLD, 1).apply { setPadding(dp(2), dp(12), 0, dp(4)) })
+            for (i in 0 until p.history.length()) {
+                val d = p.history.optJSONObject(i) ?: continue
+                val on = d.optBoolean("online")
+                detailBox.addView(hbox().apply {
+                    background = roundBg(C.BG, 14)
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                    addView(vbox().apply {
+                        addView(txt(d.optString("label") + " (" + d.optString("ip") + ")", 12f, C.TEXT, BOLD, 2))
+                        addView(txt("Login: " + d.optString("login") + " • Last seen: " + d.optString("last_seen"), 10.5f, C.MUTED, MEDIUM, 2).apply { setPadding(0, dp(2), 0, 0) })
+                    }, lpWeight(this@LiveMapActivity))
+                    addView(pill(if (on) "Active now" else ago(d.optLong("age_sec", -1)), if (on) C.GREEN else C.MUTED, if (on) C.GREEN_BG else Color.parseColor("#E6E9F2")))
+                }, lpMW(4, 0, this))
+            }
+        }
     }
 
     // ---------- MapView lifecycle ----------

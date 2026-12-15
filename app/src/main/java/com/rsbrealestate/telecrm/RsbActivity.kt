@@ -28,6 +28,18 @@ open class RsbActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         AppState.visible++
+        // Old app version: the server refuses it -> must install the new APK
+        val upd = ApiClient.updateUrl
+        if (upd.isNotEmpty()) { showUpdateLock(upd); return }
+        // Employees: every screen locks if a required permission was switched off
+        if (this !is LoginActivity && this !is PermissionGateActivity && this !is DashboardActivity && this !is NewLeadAlertActivity) {
+            val s = SessionManager(this)
+            if (s.isLoggedIn() && s.isEmployee() && !PermissionGateActivity.allRequiredOk(this)) {
+                startActivity(Intent(this, PermissionGateActivity::class.java))
+                finish()
+                return
+            }
+        }
         if (ApiClient.loginExpired && this !is LoginActivity) {
             ApiClient.loginExpired = false
             Background.stopAll(this)
@@ -36,6 +48,19 @@ open class RsbActivity : AppCompatActivity() {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             finish()
         }
+    }
+
+    private var updDlg: android.app.AlertDialog? = null
+    fun showUpdateLock(url: String) {
+        if (updDlg?.isShowing == true) return
+        updDlg = android.app.AlertDialog.Builder(this)
+            .setTitle("Update the RSB app")
+            .setMessage("A new version of the app is ready. Download it and tap Install. The old app cannot be used any more.")
+            .setCancelable(false)
+            .setPositiveButton("Download update") { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))) } catch (e: Exception) { }
+            }
+            .show()
     }
 
     override fun onPause() {

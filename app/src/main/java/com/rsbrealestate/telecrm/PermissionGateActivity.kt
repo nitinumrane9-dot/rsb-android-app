@@ -44,7 +44,9 @@ class PermissionGateActivity : RsbActivity() {
             else lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
         } catch (e: Exception) { true }
 
-        fun allRequiredOk(c: Context) = fineOk(c) && bgOk(c) && notifOk(c) && batteryOk(c) && popupOk(c) && gpsOk(c)
+        fun powerSaveOk(c: Context): Boolean = try { !(c.getSystemService(Context.POWER_SERVICE) as PowerManager).isPowerSaveMode } catch (e: Exception) { true }
+
+        fun allRequiredOk(c: Context) = fineOk(c) && bgOk(c) && notifOk(c) && batteryOk(c) && popupOk(c) && gpsOk(c) && powerSaveOk(c)
 
         private val AUTOSTART_BRANDS = listOf("xiaomi", "redmi", "poco", "oppo", "realme", "vivo", "iqoo", "oneplus", "huawei", "honor", "asus", "letv", "infinix", "tecno")
         fun needsAutostart(): Boolean = Build.MANUFACTURER.lowercase().let { m -> AUTOSTART_BRANDS.any { m.contains(it) } }
@@ -62,7 +64,7 @@ class PermissionGateActivity : RsbActivity() {
         val col = vbox().apply { setPadding(dp(18), dp(22), dp(18), dp(28)) }
         col.addView(txt("Hi ${session.getEmpName().split(" ").first()},", 15f, C.MUTED, MEDIUM))
         col.addView(txt("Set up your phone", 26f, C.TEXT, BOLD).apply { setPadding(0, dp(6), 0, dp(6)) })
-        col.addView(txt("Allow these once. Then your calls, leads and live location work all day — even when the screen is locked.", 13f, C.MUTED, REGULAR).apply { setLineSpacing(0f, 1.15f) })
+        col.addView(txt("Company rule: the app opens only when every step below is allowed. If one is switched off later, the app locks again until it is allowed.", 13f, C.MUTED, REGULAR).apply { setLineSpacing(0f, 1.15f) })
         list = vbox()
         col.addView(list, lpMW(18, 18, this))
         continueBtn = pillBtn("Continue", C.NAVY, Color.WHITE, R.drawable.ic_chevron, 54)
@@ -133,6 +135,11 @@ class PermissionGateActivity : RsbActivity() {
         }
         step("Turn on Location (GPS)", "Keep Location ON during your shift", gpsOk(this)) {
             try { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } catch (e: Exception) { }
+        }
+        step("Power saving OFF", "Power saving stops location when the screen is locked", powerSaveOk(this)) {
+            try { startActivity(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)) } catch (e: Exception) {
+                try { startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (e2: Exception) { }
+            }
         }
         if (needsAutostart()) {
             val s = SessionManager(this)
