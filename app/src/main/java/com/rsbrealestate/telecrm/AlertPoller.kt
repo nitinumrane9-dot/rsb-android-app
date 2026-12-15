@@ -52,6 +52,11 @@ object AlertPoller {
             val type = it.optString("type")
             if (last > 0 && ts > last && !it.optBoolean("silent") && (type == "TEAM" || type == "GPS_ALERT" || type == "ASSIGN" || type == "VISIT")) fresh.add(it)
         }
+        // Lead assigned by Admin -> big full-screen popup with ringtone + Accept (like a visitor alert)
+        if (last > 0) {
+            fresh.filter { it.optString("type") == "ASSIGN" }.sortedBy { it.optLong("ts") }.forEach { RsbNotify.assignPopup(ctx, it) }
+            fresh.removeAll { it.optString("type") == "ASSIGN" }
+        }
         if (last > 0 && fresh.isNotEmpty()) {
             if (fresh.size > 3) {
                 RsbNotify.updatesSummary(ctx, fresh.size)

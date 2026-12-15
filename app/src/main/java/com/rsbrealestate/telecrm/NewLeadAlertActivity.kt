@@ -60,14 +60,17 @@ class NewLeadAlertActivity : RsbActivity() {
             setPadding(dp(22), dp(40), dp(22), dp(28))
         }
         col.addView(logoView(84, 24))
-        col.addView(pill("NEW LEAD", C.NAVY, C.GOLD).apply { textSize = 13f; letterSpacing = 0.12f }, LinearLayout.LayoutParams(
+        val assign = lead.optString("kind") == "assign"
+        col.addView(pill(lead.optString("badge", "NEW LEAD"), C.NAVY, C.GOLD).apply { textSize = 13f; letterSpacing = 0.12f }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(22) })
         val name = lead.optString("client_name", "New buyer")
         col.addView(txt(name, 32f, Color.WHITE, BOLD, 2).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(6)) })
         col.addView(txt(lead.optString("masked_phone"), 16f, Color.parseColor("#C9CEDD"), MEDIUM).apply { gravity = Gravity.CENTER })
+        if (assign && lid > 0) col.addView(txt(lead.optString("headline"), 14f, C.GOLD, BOLD, 2).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, 0) })
 
         val info = card(16, C.NAVY_2, 24)
         listOf(
+            "Leads" to lead.optString("detail"),
             "Project" to lead.optString("project_name"),
             "BHK" to lead.optString("bhk"),
             "Budget" to lead.optString("budget"),
@@ -82,6 +85,15 @@ class NewLeadAlertActivity : RsbActivity() {
         }
         col.addView(info, lpMW(26, 0, this))
         col.addView(flexV())
+        if (assign) {
+            // Like a visitor alert: ringing popup stays until the employee taps Accept
+            col.addView(pillBtn("Accept", C.GOLD, C.NAVY, R.drawable.ic_check, 64).apply {
+                setOnClickListener { if (lid > 0) openLead(false) else openLeadsList() }
+            }, lpMW(0, 12, this))
+            if (lid > 0) col.addView(pillBtn("Accept & call now", Color.WHITE, C.NAVY, R.drawable.ic_call, 54).apply {
+                setOnClickListener { openLead(true) }
+            }, lpMW(0, 12, this))
+        } else {
         col.addView(pillBtn("Call now", C.GOLD, C.NAVY, R.drawable.ic_call, 60).apply {
             setOnClickListener { openLead(true) }
         }, lpMW(0, 12, this))
@@ -91,6 +103,7 @@ class NewLeadAlertActivity : RsbActivity() {
         col.addView(pillBtn("Later", C.NAVY_3, Color.WHITE, R.drawable.ic_close, 48).apply {
             setOnClickListener { stopAlarm(); finish() }
         })
+        }
         root.addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         startAlarm()
@@ -105,7 +118,8 @@ class NewLeadAlertActivity : RsbActivity() {
                 setAudioAttributes(AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
-                setDataSource(this@NewLeadAlertActivity, RsbNotify.toneUri(this@NewLeadAlertActivity))
+                setDataSource(this@NewLeadAlertActivity,
+                    if (lead.optString("kind") == "assign") RsbNotify.assignToneUri(this@NewLeadAlertActivity) else RsbNotify.toneUri(this@NewLeadAlertActivity))
                 isLooping = true
                 prepare()
                 start()
@@ -117,7 +131,7 @@ class NewLeadAlertActivity : RsbActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) v.vibrate(VibrationEffect.createWaveform(pattern, 0))
             else { @Suppress("DEPRECATION") v.vibrate(pattern, 0) }
         } catch (e: Exception) { }
-        handler.postDelayed({ stopAlarm() }, 30000) // rings for at most 30 seconds
+        handler.postDelayed({ stopAlarm() }, if (lead.optString("kind") == "assign") 60000L else 30000L) // assignment rings up to 1 minute or until Accept
     }
 
     private fun stopAlarm() {
@@ -126,6 +140,21 @@ class NewLeadAlertActivity : RsbActivity() {
         try { player?.release() } catch (e: Exception) { }
         player = null
         try { (getSystemService(Context.VIBRATOR_SERVICE) as Vibrator).cancel() } catch (e: Exception) { }
+    }
+
+    private fun openLeadsList() {
+        stopAlarm()
+        RsbNotify.cancel(this, RsbNotify.leadNotifId(0))
+        startActivity(Intent(this, DashboardActivity::class.java).putExtra("tab", "LEADS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        finish()
+    }
+
+    // Back button does not close an assignment popup: it must be accepted
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (lead.optString("kind") == "assign") return
+        @Suppress("DEPRECATION")
+        super.onBackPressed()
     }
 
     private fun openLead(call: Boolean) {

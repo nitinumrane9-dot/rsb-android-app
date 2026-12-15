@@ -30,6 +30,9 @@ object RsbNotify {
     const val ID_SETUP = 7012
 
     fun toneUri(ctx: Context): Uri = Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.rsb_lead_tone)
+    /** RSB's own "lead assigned" ringtone (rising marimba ding-ding-ding-dong). */
+    fun assignToneUri(ctx: Context): Uri = Uri.parse("android.resource://" + ctx.packageName + "/" + R.raw.rsb_assign_tone)
+    const val CH_ASSIGN = "rsb_lead_assigned_v1"
 
     fun ensureChannels(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -45,6 +48,15 @@ object RsbNotify {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             setSound(toneUri(ctx), aa)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 700)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        })
+        nm.createNotificationChannel(NotificationChannel(CH_ASSIGN, "Lead assigned (RSB ringtone)", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Big popup with the RSB ringtone when Admin assigns you a lead"
+            setSound(assignToneUri(ctx), AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 500, 250, 500, 250, 700)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -109,16 +121,17 @@ object RsbNotify {
             try { ctx.startActivity(popup); return } catch (e: Exception) { }
         }
         if (!canPost(ctx)) return
-        val n = NotificationCompat.Builder(ctx, CH_LEAD)
+        val isAssign = lead.optString("kind") == "assign"
+        val n = NotificationCompat.Builder(ctx, if (isAssign) CH_ASSIGN else CH_LEAD)
             .setSmallIcon(R.drawable.ic_stat_rsb)
             .setLargeIcon(logo(ctx))
             .setColor(C.GOLD)
-            .setContentTitle("New lead: $name")
+            .setContentTitle(if (lead.optString("kind") == "assign") lead.optString("headline") + ": " + name else "New lead: $name")
             .setContentText(listOf(proj, lead.optString("source", "")).filter { it.isNotBlank() }.joinToString(" • "))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setSound(toneUri(ctx))
+            .setSound(if (isAssign) assignToneUri(ctx) else toneUri(ctx))
             .setVibrate(longArrayOf(0, 500, 250, 500, 250, 700))
             .setAutoCancel(true)
             .setContentIntent(pi)
@@ -129,6 +142,23 @@ object RsbNotify {
     }
 
     fun leadNotifId(leadId: Int): Int = 50000 + (leadId % 40000)
+
+    /** Lead(s) assigned by Admin: same big popup + ringtone as a new lead, with an "Accept" button. */
+    fun assignPopup(ctx: Context, item: JSONObject) {
+        val lid = item.optInt("lead_id", 0)
+        val sub = item.optString("subtitle")
+        val bulk = lid <= 0
+        val lead = JSONObject()
+            .put("id", lid)
+            .put("kind", "assign")
+            .put("badge", if (bulk) "LEADS ASSIGNED" else "LEAD ASSIGNED")
+            .put("headline", item.optString("title", "New lead assigned"))
+            .put("client_name", if (bulk) item.optString("title") else sub.substringBefore(" • ").ifBlank { "New buyer" })
+            .put("project_name", if (bulk) "" else (if (sub.contains(" • ")) sub.substringAfter(" • ") else ""))
+            .put("detail", if (bulk) sub else "")
+            .put("time_ist", item.optString("time_ist"))
+        newLead(ctx, lead)
+    }
 
     fun cancel(ctx: Context, id: Int) {
         try { NotificationManagerCompat.from(ctx).cancel(id) } catch (e: Exception) { }
