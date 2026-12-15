@@ -20,7 +20,7 @@ jobs:
         env:
           RSB_KEYSTORE_BASE64: ${{ secrets.RSB_KEYSTORE_BASE64 }}
         run: |
-          if [ -n "$RSB_KEYSTORE_BASE64" ]; then echo "$RSB_KEYSTORE_BASE64" | base64 -d > rsb_release.p12; fi
+         if [ -n "$RSB_KEYSTORE_BASE64" ]; then printf '%s' "$RSB_KEYSTORE_BASE64" | tr -d ' \r\n\t' | base64 -d > rsb_release.p12; fi
       - run: gradle assembleDebug
         env:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
