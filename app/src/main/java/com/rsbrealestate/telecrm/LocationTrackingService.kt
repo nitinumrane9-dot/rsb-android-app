@@ -1,10 +1,14 @@
 package com.rsbrealestate.telecrm
 
 import android.Manifest
-import android.app.*
+import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.location.Location
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -12,152 +16,213 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import androidx.core.app.ActivityCompat
-import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.google.android.gms.location.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
 
+/**
+ * Employee phone only. Runs all day while the employee is logged in:
+ *  - live location every ~10 s (also with screen locked / phone in pocket),
+ *  - sends it to the server every 15 s (saved on the phone when there is no internet, sent later with real time),
+ *  - reminds the employee when Location is turned off,
+ *  - checks for new leads / WhatsApp replies and shows the big popup.
+ * If Android stops it, the watchdog alarm / boot receiver start it again.
+ */
 class LocationTrackingService : Service() {
 
-    private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private lateinit var fusedClient: FusedLocationProviderClient
-    private lateinit var locationCallback: LocationCallback
-    private var lastLat = 0.0
-    private var lastLng = 0.0
-    private var locationUpdatesActive = false
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private lateinit var fused: FusedLocationProviderClient
+    private lateinit var callback: LocationCallback
+    @Volatile private var best: Location? = null
+    @Volatile private var lastQueuedAt = 0L
+    private var updatesOn = false
+    private var loopsStarted = false
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private val providerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // GPS switched on/off: tell the server at once and (re)start updates
+            startLocationUpdates()
+            scope.launch { try { sendPing() } catch (e: Exception) { } }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
-        createNotificationChannel()
-        // [LOCATION FIX] Android 10+/14: foreground service must declare the "location" type, and
-        // starting it without permission throws SecurityException (app crash) -> stop safely instead.
+        ApiClient.init(this)
+        goForeground()
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "RSB:LiveLocation").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Exception) { }
+
+        fused = LocationServices.getFusedLocationProviderClient(this)
+        callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                for (loc in result.locations) onNewFix(loc)
+            }
+        }
+        try {
+            ContextCompat.registerReceiver(this, providerReceiver, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION), ContextCompat.RECEIVER_NOT_EXPORTED)
+        } catch (e: Exception) { }
+    }
+
+    private fun goForeground() {
+        val n = RsbNotify.shiftNotification(this, "Shift is running • Location is shared with your office")
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(7001, buildNotification("RSB Official Line & Shift Active"), android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+                startForeground(RsbNotify.ID_SHIFT, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
             } else {
-                startForeground(7001, buildNotification("RSB Official Line & Shift Active"))
+                startForeground(RsbNotify.ID_SHIFT, n)
             }
         } catch (e: Exception) {
-            try { startForeground(7001, buildNotification("RSB Official Line & Shift Active")) } catch (e2: Exception) {
-                stopSelf()
-                return
-            }
-        }
-
-        fusedClient = LocationServices.getFusedLocationProviderClient(this)
-        locationCallback = object : LocationCallback() {
-            override fun onLocationResult(result: LocationResult) {
-                val loc = result.lastLocation ?: return
-                lastLat = loc.latitude
-                lastLng = loc.longitude
-                serviceScope.launch { try { sendTelemetryPing() } catch (e: Exception) { } }
-            }
-        }
-
-        startHighAccuracyLocationUpdates()
-        serviceScope.launch {
-            while (isActive) {
-                // [LOCATION FIX] Any error inside one ping must not kill the 15-second loop (or crash the app)
-                try { sendTelemetryPing() } catch (e: Exception) { }
-                delay(15000)
-            }
+            // Location permission was taken away: stop quietly, the app will ask again when opened
+            try { startForeground(RsbNotify.ID_SHIFT, n) } catch (e2: Exception) { stopSelf() }
         }
     }
 
-    private fun startHighAccuracyLocationUpdates() {
-        if (locationUpdatesActive || !::fusedClient.isInitialized) return
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED &&
-            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            return
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val s = SessionManager(this)
+        if (!s.isEmployee()) { stopSelf(); return START_NOT_STICKY }
+        goForeground()
+        startLocationUpdates()
+        if (!loopsStarted) {
+            loopsStarted = true
+            scope.launch {
+                while (isActive) {
+                    try { sendPing() } catch (e: Exception) { }
+                    delay(15000)
+                }
+            }
+            scope.launch {
+                delay(3000)
+                while (isActive) {
+                    try { AlertPoller.poll(this@LocationTrackingService) } catch (e: Exception) { }
+                    delay(15000)
+                }
+            }
         }
+        Background.scheduleWatchdog(this)
+        return START_STICKY
+    }
+
+    private fun hasFine(): Boolean =
+        ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun startLocationUpdates() {
+        if (updatesOn || !::fused.isInitialized || !hasFine()) return
         try {
             val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10000L)
                 .setMinUpdateIntervalMillis(5000L)
-                .setMinUpdateDistanceMeters(5f)
+                .setMinUpdateDistanceMeters(0f)
+                .setMaxUpdateDelayMillis(15000L)
+                .setGranularity(Granularity.GRANULARITY_FINE)
+                .setWaitForAccurateLocation(false)
                 .build()
-            fusedClient.requestLocationUpdates(req, locationCallback, Looper.getMainLooper())
-            locationUpdatesActive = true
-            // Send a first fix immediately instead of waiting for movement
-            fusedClient.lastLocation.addOnSuccessListener { loc ->
-                if (loc != null && lastLat == 0.0) {
-                    lastLat = loc.latitude
-                    lastLng = loc.longitude
-                    serviceScope.launch { try { sendTelemetryPing() } catch (e: Exception) { } }
-                }
-            }
+            fused.requestLocationUpdates(req, callback, Looper.getMainLooper())
+            updatesOn = true
+            fused.lastLocation.addOnSuccessListener { loc -> if (loc != null && best == null) onNewFix(loc) }
         } catch (e: SecurityException) {
-            locationUpdatesActive = false
+            updatesOn = false
+        } catch (e: Exception) {
+            updatesOn = false
         }
     }
 
-    private suspend fun sendTelemetryPing() {
-        val session = SessionManager(this)
-        if (!session.isLoggedIn() || session.isAdmin() || session.getEmpId() <= 0) return
+    /** Keep the most useful fix: ignore very rough ones (> 100 m) unless we have nothing better that is recent. */
+    private fun onNewFix(loc: Location) {
+        val cur = best
+        val acc = if (loc.hasAccuracy()) loc.accuracy else 50f
+        val curOld = cur == null || (System.currentTimeMillis() - cur.time) > 120000L
+        if (acc <= 100f || curOld) {
+            best = loc
+        }
+        if (!isOnline() && acc <= 100f) {
+            val now = System.currentTimeMillis()
+            if (now - lastQueuedAt >= 30000L) {
+                lastQueuedAt = now
+                SessionManager(this).queuePoint(loc.latitude, loc.longitude, acc, loc.time)
+            }
+        }
+    }
+
+    private fun isOnline(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    } catch (e: Exception) { true }
+
+    private fun gpsOn(): Boolean = try {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) lm.isLocationEnabled
+        else lm.isProviderEnabled(LocationManager.GPS_PROVIDER) || lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+    } catch (e: Exception) { true }
+
+    private suspend fun sendPing() {
+        val s = SessionManager(this)
+        if (!s.isEmployee()) { stopSelf(); return }
+        if (!updatesOn) withContext(Dispatchers.Main) { startLocationUpdates() }
+
+        val on = gpsOn() && hasFine()
+        RsbNotify.locationOff(this, !on)
 
         val bm = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
         val bat = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val gpsOn = if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) 1 else 0
-
-        if (lastLat == 0.0 && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            val cached = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if (cached != null) {
-                lastLat = cached.latitude
-                lastLng = cached.longitude
-            }
-        }
-
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork)
         val netLabel = when {
             caps == null -> "Offline"
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WiFi Online"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "4G/5G Online"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data Online"
             else -> "Online"
         }
 
         val payload = JSONObject()
             .put("sub", "ping")
-            .put("emp_id", session.getEmpId())
+            .put("emp_id", s.getEmpId())
             .put("battery_pct", bat)
             .put("network_status", netLabel)
-            .put("gps_enabled", gpsOn)
-        if (lastLat != 0.0 && lastLng != 0.0) {
-            payload.put("lat", lastLat).put("lng", lastLng)
+            .put("gps_enabled", if (on) 1 else 0)
+            .put("device_model", (Build.MANUFACTURER.replaceFirstChar { it.uppercase() } + " " + Build.MODEL).trim())
+        val loc = best
+        if (loc != null && on && (System.currentTimeMillis() - loc.time) < 5 * 60 * 1000L) {
+            payload.put("lat", loc.latitude).put("lng", loc.longitude)
+            if (loc.hasAccuracy()) payload.put("accuracy", loc.accuracy.toDouble())
+            if (loc.hasSpeed()) payload.put("speed_mps", loc.speed.toDouble())
+            if (loc.hasBearing()) payload.put("bearing", loc.bearing.toDouble())
         }
-        ApiClient.postJson(ApiClient.MAIN_API_URL, payload)
-    }
+        val queued = s.getQueue()
+        if (queued.length() > 0) payload.put("queued", queued)
 
-    private fun buildNotification(text: String): Notification {
-        return NotificationCompat.Builder(this, "rsb_tracking_channel")
-            .setContentTitle("RSB Real Estate Buyers")
-            .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_menu_call)
-            .setOngoing(true)
-            .build()
-    }
-
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val ch = NotificationChannel("rsb_tracking_channel", "RSB Shift Service", NotificationManager.IMPORTANCE_LOW)
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(ch)
+        val res = ApiClient.postJson(ApiClient.MAIN_API_URL, payload)
+        if (res.optString("status") == "success") {
+            if (queued.length() > 0) s.clearQueue()
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // [LOCATION FIX] Service was started before permission was granted -> retry GPS updates on every start
-        startHighAccuracyLocationUpdates()
-        return START_STICKY
-    }
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Employee swiped the app away from Recent apps -> come back in a few seconds
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (SessionManager(this).isEmployee()) Background.scheduleWatchdog(this, 3000L)
+    }
+
     override fun onDestroy() {
-        super.onDestroy()
-        if (::fusedClient.isInitialized && ::locationCallback.isInitialized) {
-            try { fusedClient.removeLocationUpdates(locationCallback) } catch (e: Exception) { }
+        try { unregisterReceiver(providerReceiver) } catch (e: Exception) { }
+        if (::fused.isInitialized && ::callback.isInitialized) {
+            try { fused.removeLocationUpdates(callback) } catch (e: Exception) { }
         }
-        serviceScope.cancel()
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (e: Exception) { }
+        scope.cancel()
+        // Android stopped us but the employee is still logged in -> start again soon
+        if (SessionManager(this).isEmployee()) Background.scheduleWatchdog(this, 5000L)
+        super.onDestroy()
     }
 }

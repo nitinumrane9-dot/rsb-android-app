@@ -1,265 +1,358 @@
 package com.rsbrealestate.telecrm
 
+import android.app.AlertDialog
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.*
 
-class LeadDetailActivity : AppCompatActivity() {
+class LeadDetailActivity : RsbActivity() {
+
+    private lateinit var session: SessionManager
+    private lateinit var body: LinearLayout
+    private var lead = JSONObject()
+    private var leadId = 0
+    private var remarks = JSONArray()
+
+    // form state
+    private var fStatus = ""
+    private var fPrio = ""
+    private var fDate = ""
+    private var fTime = ""
+    private var fVisit = ""
+    private var budgetEt: EditText? = null
+    private var bhkEt: EditText? = null
+    private var remarkEt: EditText? = null
+    private var calling = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val session = SessionManager(this)
-        val lead = JSONObject(intent.getStringExtra("lead_json") ?: "{}")
-        val lid = lead.optInt("id", 0)
-        val cName = lead.optString("client_name", "Buyer")
-        val last3 = lead.optString("last_3_digits", "000")
+        session = SessionManager(this)
+        if (!session.isLoggedIn()) { finish(); return }
+        try { lead = JSONObject(intent.getStringExtra("lead_json") ?: "{}") } catch (e: Exception) { }
+        leadId = intent.getIntExtra("lead_id", lead.optInt("id", 0))
 
-        val frame = RelativeLayout(this).apply { setBackgroundColor(Color.parseColor("#F5F6FA")) }
-
-        // Persistent Top Header with Notification Bell
-        val topHeader = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(36, 26, 36, 20)
-            setBackgroundColor(Color.parseColor("#F5F6FA"))
-        }
-        topHeader.addView(TextView(this).apply {
-            text = "←  Lead #$lid"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { finish() }
-        })
-        val bellBtn = TextView(this).apply {
-            text = "🔔"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 48f }
-            layoutParams = LinearLayout.LayoutParams(96, 96)
-            setOnClickListener {
-                startActivity(Intent(this@LeadDetailActivity, DashboardActivity::class.java).putExtra("open_notifs", true))
-                finish()
-            }
-        }
-        topHeader.addView(bellBtn)
-        frame.addView(topHeader, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_TOP)
-        })
-
-        // Persistent Bottom Footer Bar
-        val bottomDock = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(24, 14, 24, 14)
-            background = GradientDrawable().apply { setColor(Color.parseColor("#0F172A")); cornerRadius = 72f }
-        }
-        val tabs = listOf(Pair("⊞", "Home"), Pair("👥", "Leads"), Pair("📞", "Calls"), Pair("💬", "Chats"))
-        tabs.forEach { t ->
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    setColor(if (t.second == "Calls") Color.parseColor("#F4B942") else Color.TRANSPARENT)
-                    cornerRadius = 48f
-                }
-                layoutParams = LinearLayout.LayoutParams(132, 112).apply { setMargins(8, 0, 8, 0) }
-                setOnClickListener {
-                    if (t.second == "Chats") {
-                        startActivity(Intent(this@LeadDetailActivity, WhatsAppChatActivity::class.java).putExtra("lead_id", lid).putExtra("client_name", cName))
-                    } else {
-                        finish()
-                    }
-                }
-            }
-            item.addView(TextView(this).apply {
-                text = t.first; textSize = 15f; gravity = Gravity.CENTER
-                setTextColor(if (t.second == "Calls") Color.parseColor("#0F172A") else Color.WHITE)
-            })
-            item.addView(TextView(this).apply {
-                text = t.second; textSize = 9f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-                setTextColor(if (t.second == "Calls") Color.parseColor("#0F172A") else Color.parseColor("#CBD5E1"))
-            })
-            bottomDock.addView(item)
-        }
-        frame.addView(bottomDock, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-            addRule(RelativeLayout.CENTER_HORIZONTAL)
-            setMargins(0, 0, 0, 22)
-        })
-
-        val root = ScrollView(this).apply {
-            clipToPadding = false
-            setPadding(36, 8, 36, 260)
-        }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(36, 32, 36, 32)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = 42f
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 24)
-            }
-        }
-        hero.addView(TextView(this).apply {
-            text = cName
-            setTextColor(Color.WHITE)
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        hero.addView(TextView(this).apply {
-            text = "${lead.optString("project_name")} • ${lead.optString("bhk")} • ${lead.optString("budget")}"
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 13f
-            setPadding(0, 6, 0, 22)
-        })
-
-        // Direct Call & WhatsApp Action Buttons inside Lead Detail Page
-        val actionRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val callBtn = Button(this).apply {
-            text = "📞 Call ••$last3"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F4B942")); cornerRadius = 28f }
-            layoutParams = LinearLayout.LayoutParams(0, 104, 1f).apply { setMargins(0, 0, 14, 0) }
-            setOnClickListener {
-                Toast.makeText(this@LeadDetailActivity, "Connecting Official Line to $cName...", Toast.LENGTH_SHORT).show()
-                lifecycleScope.launch {
-                    val res = ApiClient.postJson(
-                        ApiClient.CALL_API_URL,
-                        JSONObject().put("action", "initiate_virtual_call").put("lead_id", lid).put("emp_id", session.getEmpId()).put("client_name", cName)
-                    )
-                    Toast.makeText(this@LeadDetailActivity, res.optString("message", "Ringing..."), Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-        val waBtn = Button(this).apply {
-            text = "💬 WhatsApp"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#065F46"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply { setColor(Color.parseColor("#D1FAE5")); cornerRadius = 28f }
-            layoutParams = LinearLayout.LayoutParams(0, 104, 1f)
-            setOnClickListener {
-                startActivity(Intent(this@LeadDetailActivity, WhatsAppChatActivity::class.java).putExtra("lead_id", lid).putExtra("client_name", cName))
-            }
-        }
-        actionRow.addView(callBtn)
-        actionRow.addView(waBtn)
-        hero.addView(actionRow)
-        col.addView(hero)
-
-        val statusSpinner = Spinner(this)
-        val statuses = arrayOf("Call Connected - Follow-up", "Ringing / Not Picked", "Site Visit Scheduled", "Site Visit Done", "Hot Prospect", "Not Interested", "Booked / Closed Won")
-        statusSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, statuses)
-        col.addView(TextView(this).apply { text = "Call / Lead Status"; textSize = 12f; setTextColor(Color.parseColor("#64748B")) })
-        col.addView(statusSpinner)
-
-        val remarkInput = EditText(this).apply {
-            hint = "Enter call remark & site visit notes..."
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(28, 24, 28, 24)
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 28f }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 180).apply { setMargins(0, 20, 0, 24) }
-        }
-        col.addView(remarkInput)
-
-        val saveBtn = Button(this).apply {
-            text = "✓  Save Status & Remark"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F4B942")); cornerRadius = 36f }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 128)
-        }
-        col.addView(saveBtn)
-
-        val histHeader = TextView(this).apply {
-            text = "REMARKS HISTORY"
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 32, 0, 14)
-        }
-        col.addView(histHeader)
-        val histBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(histBox)
-
+        val root = FrameLayout(this).apply { setBackgroundColor(C.BG) }
+        val col = vbox()
+        col.addView(RsbNav.topBar(this, if (leadId > 0) "Lead #$leadId" else "Lead", "Client details"))
+        val sc = ScrollView(this).apply { isFillViewport = true }
+        body = vbox().apply { setPadding(dp(16), dp(4), dp(16), dp(110)) }
+        sc.addView(body)
+        col.addView(sc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         root.addView(col)
-        frame.addView(root, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT).apply {
-            addRule(RelativeLayout.BELOW, topHeader.id)
-        })
-        setContentView(frame)
+        RsbNav.attachFooter(this, root, RsbNav.LEADS)
+        setContentView(root)
 
-        fun loadRemarks() {
-            lifecycleScope.launch {
-                val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "lead_remarks").put("lead_id", lid))
-                val arr = res.optJSONArray("remarks") ?: JSONArray()
-                histBox.removeAllViews()
-                for (i in 0 until arr.length()) {
-                    val r = arr.getJSONObject(i)
-                    val item = LinearLayout(this@LeadDetailActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(28, 22, 28, 22)
-                        background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 24f }
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0, 0, 0, 14) }
-                    }
-                    item.addView(TextView(this@LeadDetailActivity).apply {
-                        text = "${r.optString("lead_status")} • ${r.optString("time_ist")}"
-                        setTextColor(Color.parseColor("#059669"))
-                        textSize = 11f
-                        typeface = Typeface.DEFAULT_BOLD
-                    })
-                    item.addView(TextView(this@LeadDetailActivity).apply {
-                        text = r.optString("remark_text")
-                        setTextColor(Color.parseColor("#0F172A"))
-                        textSize = 13f
-                    })
-                    histBox.addView(item)
+        if (lead.has("id")) { fillForm(); render() }
+        else body.addView(txt("Loading…", 14f, C.MUTED, MEDIUM).apply { gravity = Gravity.CENTER; setPadding(0, dp(80), 0, 0) })
+        load(autoCall = intent.getBooleanExtra("auto_call", false))
+    }
+
+    private fun load(autoCall: Boolean = false) {
+        if (leadId <= 0) return
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "lead_get").put("lead_id", leadId))
+            if (res.optString("status") == "success") {
+                lead = res.optJSONObject("lead") ?: lead
+                fillForm()
+            } else if (!lead.has("id")) {
+                body.removeAllViews()
+                body.addView(card(22).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(txt("Can't open this lead", 15f, C.TEXT, BOLD))
+                    addView(txt(res.optString("message", "Please check the internet."), 12f, C.MUTED, REGULAR).apply { setPadding(0, dp(6), 0, 0); gravity = Gravity.CENTER })
+                })
+                return@launch
+            }
+            val r = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "lead_remarks").put("lead_id", leadId))
+            remarks = r.optJSONArray("remarks") ?: JSONArray()
+            render()
+            if (autoCall) startCall()
+        }
+    }
+
+    private fun fillForm() {
+        fStatus = lead.optString("lead_status", cleanStatus(lead.optString("status")))
+        fPrio = lead.optString("priority")
+        fDate = lead.optString("followup_date")
+        fTime = lead.optString("followup_time")
+        fVisit = lead.optString("site_visit_date")
+    }
+
+    private fun render() {
+        body.removeAllViews()
+        val name = lead.optString("client_name", "Buyer").replace(" (Duplicate / Already Enquired)", "")
+
+        // Hero
+        val hero = card(18, C.NAVY, 28)
+        val top = hbox()
+        top.addView(avatar(name, 56, 18))
+        top.addView(vbox().apply {
+            setPadding(dp(14), 0, 0, 0)
+            addView(txt(name, 19f, Color.WHITE, BOLD, 1))
+            addView(txt(lead.optString("masked_phone"), 13f, Color.parseColor("#C9CEDD"), MEDIUM, 1).apply { setPadding(0, dp(4), 0, 0) })
+        }, lpWeight(this))
+        hero.addView(top)
+        val tags = hbox().apply { setPadding(0, dp(14), 0, dp(16)) }
+        val sc = statusColors(fStatus)
+        tags.addView(pill(fStatus, sc.first, sc.second))
+        tags.addView(spacer(6, 1))
+        val pc = prioColors(lead.optString("priority"))
+        tags.addView(pill(lead.optString("priority"), pc.first, pc.second))
+        if (lead.optBoolean("is_duplicate")) { tags.addView(spacer(6, 1)); tags.addView(pill("Repeat enquiry", C.RED, C.RED_BG)) }
+        hero.addView(hScroll(tags))
+        hero.addView(hbox().apply {
+            addView(pillBtn("Call now", C.GOLD, C.NAVY, R.drawable.ic_call, 50).apply { setOnClickListener { startCall() } }, lpWeight(this@LeadDetailActivity, 1f, 10))
+            addView(pillBtn("WhatsApp", C.WA, Color.WHITE, R.drawable.ic_chat, 50).apply {
+                setOnClickListener {
+                    startActivity(Intent(this@LeadDetailActivity, WhatsAppChatActivity::class.java)
+                        .putExtra("lead_id", leadId).putExtra("client_name", name))
                 }
+            }, lpWeight(this@LeadDetailActivity))
+        })
+        body.addView(hero, lpMW(0, 14, this))
+
+        // Info tiles
+        val info = mutableListOf(
+            Triple("Project", lead.optString("project_name"), C.SKY),
+            Triple("BHK", lead.optString("bhk"), C.MINT),
+            Triple("Budget", lead.optString("budget"), C.BUTTER),
+            Triple("Source", lead.optString("source"), C.LILAC),
+            Triple("Follow-up", (niceDate(lead.optString("followup_date")) + " " + lead.optString("followup_time")).trim().ifEmpty { "Not set" }, C.PEACH),
+            Triple("Site visit", niceDate(lead.optString("site_visit_date")).ifEmpty { "Not set" }, C.ROSE)
+        )
+        if (session.isAdmin()) info.add(Triple("Owner", lead.optString("owner_name"), Color.WHITE))
+        if (lead.optString("created_ist").isNotEmpty()) info.add(Triple("Came on", lead.optString("created_ist"), Color.WHITE))
+        info.chunked(2).forEach { pair ->
+            val row = hbox()
+            pair.forEachIndexed { i, (l, v, bg) ->
+                row.addView(vbox().apply {
+                    background = roundBg(bg, 20)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    addView(txt(l, 11f, C.MUTED, MEDIUM))
+                    addView(txt(v.ifEmpty { "-" }, 14f, C.NAVY, BOLD, 2).apply { setPadding(0, dp(4), 0, 0) })
+                }, lpWeight(this, 1f, if (i == 0 && pair.size > 1) 10 else 0))
             }
+            if (pair.size == 1) row.addView(spacer(0, 1), lpWeight(this))
+            body.addView(row, lpMW(0, 10, this))
+        }
+        if (lead.optString("last_remark").isNotEmpty()) {
+            body.addView(card(14, Color.WHITE, 20).apply {
+                addView(txt("Last note", 11f, C.MUTED, MEDIUM))
+                addView(txt(lead.optString("last_remark"), 13f, C.TEXT, REGULAR, 4).apply { setPadding(0, dp(4), 0, 0) })
+            }, lpMW(0, 14, this))
         }
 
-        saveBtn.setOnClickListener {
-            saveBtn.isEnabled = false
-            lifecycleScope.launch {
-                ApiClient.postJson(
-                    ApiClient.MAIN_API_URL,
-                    JSONObject()
-                        .put("sub", "update_lead")
-                        .put("lead_id", lid)
-                        .put("emp_id", session.getEmpId())
-                        .put("emp_name", session.getEmpName())
-                        .put("lead_status", statusSpinner.selectedItem.toString())
-                        .put("remark", remarkInput.text.toString().trim())
-                )
-                saveBtn.isEnabled = true
-                remarkInput.setText("")
-                Toast.makeText(this@LeadDetailActivity, "Saved!", Toast.LENGTH_SHORT).show()
-                loadRemarks()
+        body.addView(updateCard(), lpMW(4, 14, this))
+        body.addView(historyCard())
+    }
+
+    private fun label(t: String): TextView = txt(t, 12f, C.MUTED, BOLD).apply { setPadding(dp(2), dp(14), 0, dp(8)) }
+
+    private fun updateCard(): LinearLayout {
+        val c = card(16, Color.WHITE, 26)
+        c.addView(txt("Update after the call", 16f, C.TEXT, BOLD))
+
+        c.addView(label("Status"))
+        val sRow = hbox()
+        val statuses = if (LEAD_STATUSES.contains(fStatus) || fStatus.isEmpty()) LEAD_STATUSES else listOf(fStatus) + LEAD_STATUSES
+        statuses.forEach { s ->
+            sRow.addView(chip(s, s == fStatus).apply {
+                if (s != fStatus) background = roundBg(C.BG, 99)
+                setOnClickListener { saveScrollAndRender { fStatus = s } }
+            })
+            sRow.addView(spacer(8, 1))
+        }
+        c.addView(hScroll(sRow))
+
+        c.addView(label("Priority"))
+        val pRow = hbox()
+        listOf("Hot", "Warm", "Cold").forEach { p ->
+            pRow.addView(chip(p, p.equals(fPrio, true)).apply {
+                if (!p.equals(fPrio, true)) background = roundBg(C.BG, 99)
+                setOnClickListener { saveScrollAndRender { fPrio = p } }
+            })
+            pRow.addView(spacer(8, 1))
+        }
+        c.addView(pRow)
+
+        c.addView(label("Next follow-up"))
+        c.addView(hbox().apply {
+            addView(pickBtn(if (fDate.isEmpty()) "Pick date" else niceDate(fDate), R.drawable.ic_calendar) { pickDate(fDate) { fDate = it } },
+                lpWeight(this@LeadDetailActivity, 1f, 10))
+            addView(pickBtn(fTime.ifEmpty { "Pick time" }, R.drawable.ic_history) { pickTime() }, lpWeight(this@LeadDetailActivity))
+        })
+        c.addView(label("Site visit date"))
+        c.addView(pickBtn(if (fVisit.isEmpty()) "Pick date" else niceDate(fVisit), R.drawable.ic_place) { pickDate(fVisit) { fVisit = it } })
+
+        c.addView(label("Budget and BHK"))
+        val keepBudget = budgetEt?.text?.toString()
+        val keepBhk = bhkEt?.text?.toString()
+        val keepRemark = remarkEt?.text?.toString()
+        val bEt = input(lead.optString("budget").takeIf { it != "70 Lacs+" } ?: "", "e.g. 90 Lacs").also { if (keepBudget != null) it.setText(keepBudget) }
+        val kEt = input(lead.optString("bhk").takeIf { it != "2/3 BHK" } ?: "", "e.g. 2 BHK").also { if (keepBhk != null) it.setText(keepBhk) }
+        budgetEt = bEt
+        bhkEt = kEt
+        c.addView(hbox().apply {
+            addView(bEt, lpWeight(this@LeadDetailActivity, 1f, 10))
+            addView(kEt, lpWeight(this@LeadDetailActivity))
+        })
+        c.addView(label("What did the client say?"))
+        val rEt = input("", "Write a short note").apply {
+            isSingleLine = false
+            minLines = 3
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            if (keepRemark != null) setText(keepRemark)
+        }
+        remarkEt = rEt
+        c.addView(rEt)
+        c.addView(pillBtn("Save update", C.NAVY, Color.WHITE, R.drawable.ic_check, 52).apply { setOnClickListener { save(this) } }, lpMW(16, 0, this))
+        return c
+    }
+
+    private var scrollKeep = 0
+    private fun saveScrollAndRender(change: () -> Unit) {
+        val sv = body.parent as? ScrollView
+        scrollKeep = sv?.scrollY ?: 0
+        change()
+        render()
+        sv?.post { sv.scrollTo(0, scrollKeep) }
+    }
+
+    private fun input(value: String, hint: String): EditText = EditText(this).apply {
+        setText(value)
+        this.hint = hint
+        setHintTextColor(C.HINT); setTextColor(C.TEXT); textSize = 14f
+        isSingleLine = true
+        background = roundBg(C.BG, 16)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+    }
+
+    private fun pickBtn(label: String, iconRes: Int, onClick: () -> Unit): LinearLayout = hbox().apply {
+        background = roundBg(C.BG, 16)
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        isClickable = true
+        addView(icon(iconRes, C.NAVY, 18))
+        addView(txt(label, 14f, C.NAVY, BOLD, 1).apply { setPadding(dp(10), 0, 0, 0) })
+        setOnClickListener { onClick() }
+    }
+
+    private fun pickDate(current: String, set: (String) -> Unit) {
+        val cal = Calendar.getInstance()
+        try { if (current.isNotEmpty()) cal.time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(current)!! } catch (e: Exception) { }
+        DatePickerDialog(this, { _, y, m, d ->
+            saveScrollAndRender { set(String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)) }
+        }, cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply {
+            datePicker.minDate = System.currentTimeMillis() - 1000
+        }.show()
+    }
+
+    private fun pickTime() {
+        val cal = Calendar.getInstance()
+        TimePickerDialog(this, { _, h, m ->
+            val c = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) }
+            saveScrollAndRender { fTime = SimpleDateFormat("hh:mm a", Locale.US).format(c.time) }
+        }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
+    }
+
+    private fun save(btn: View) {
+        btn.isEnabled = false
+        btn.alpha = 0.6f
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject()
+                .put("sub", "update_lead")
+                .put("lead_id", leadId)
+                .put("lead_status", fStatus)
+                .put("lead_priority", fPrio)
+                .put("followup_date", fDate)
+                .put("followup_time", fTime)
+                .put("site_visit_date", fVisit)
+                .put("client_budget", budgetEt?.text?.toString()?.trim() ?: "")
+                .put("preferred_bhk", bhkEt?.text?.toString()?.trim() ?: "")
+                .put("remark", remarkEt?.text?.toString()?.trim() ?: ""))
+            btn.isEnabled = true
+            btn.alpha = 1f
+            if (res.optString("status") == "success") {
+                Toast.makeText(this@LeadDetailActivity, "Saved", Toast.LENGTH_SHORT).show()
+                remarkEt?.setText("")
+                budgetEt = null; bhkEt = null; remarkEt = null
+                load()
+            } else {
+                Toast.makeText(this@LeadDetailActivity, res.optString("message", "Could not save"), Toast.LENGTH_LONG).show()
             }
         }
+    }
 
-        loadRemarks()
+    private fun historyCard(): LinearLayout {
+        val c = card(16, Color.WHITE, 26)
+        c.addView(txt("History", 16f, C.TEXT, BOLD))
+        if (remarks.length() == 0) {
+            c.addView(txt("No notes yet.", 12f, C.MUTED, REGULAR).apply { setPadding(0, dp(10), 0, 0) })
+            return c
+        }
+        for (i in 0 until remarks.length()) {
+            val r = remarks.getJSONObject(i)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, 0) }
+            row.addView(vbox().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                addView(View(context).apply { background = ovalBg(if (i == 0) C.GOLD else C.LINE) }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { topMargin = dp(3) })
+                if (i < remarks.length() - 1) addView(View(context).apply { setBackgroundColor(C.LINE) }, LinearLayout.LayoutParams(dp(2), ViewGroup.LayoutParams.MATCH_PARENT))
+            }, LinearLayout.LayoutParams(dp(16), ViewGroup.LayoutParams.MATCH_PARENT))
+            row.addView(vbox().apply {
+                setPadding(dp(12), 0, 0, 0)
+                addView(txt(listOf(r.optString("lead_status"), r.optString("emp_name")).filter { it.isNotBlank() }.joinToString("  •  "), 12f, C.NAVY, BOLD, 1))
+                addView(txt(r.optString("remark_text"), 13f, C.TEXT, REGULAR, 6).apply { setPadding(0, dp(4), 0, dp(3)) })
+                addView(txt(r.optString("time_ist"), 11f, C.HINT, MEDIUM))
+            }, lpWeight(this))
+            c.addView(row)
+        }
+        return c
+    }
+
+    private fun niceDate(s: String): String {
+        if (s.isEmpty()) return ""
+        return try {
+            val f = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val d = f.parse(s)!!
+            val today = f.format(Date())
+            val tomorrow = f.format(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }.time)
+            when (s) { today -> "Today"; tomorrow -> "Tomorrow"; else -> SimpleDateFormat("d MMM yyyy", Locale.US).format(d) }
+        } catch (e: Exception) { s }
+    }
+
+    /** Cloud call: the office line rings the staff phone first, then connects the client. The number is never shown. */
+    private fun startCall() {
+        if (calling || leadId <= 0) return
+        calling = true
+        val name = lead.optString("client_name", "Client").replace(" (Duplicate / Already Enquired)", "")
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("Calling $name")
+            .setMessage("Your phone will ring from the office line in a few seconds. Pick it up to talk to the client.")
+            .setPositiveButton("OK", null)
+            .create()
+        dlg.show()
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.CALL_API_URL, JSONObject()
+                .put("action", "initiate_virtual_call")
+                .put("lead_id", leadId)
+                .put("client_name", name))
+            calling = false
+            val ok = res.optString("status") == "success"
+            if (dlg.isShowing) dlg.setMessage(if (ok) "Your phone will ring now from the office line. Pick it up to talk to the client."
+                                              else res.optString("message", "Call could not start. Please try again."))
+        }
     }
 }

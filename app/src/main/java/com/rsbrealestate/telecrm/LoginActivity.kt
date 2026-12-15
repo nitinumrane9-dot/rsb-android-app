@@ -4,283 +4,156 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
 import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
-class LoginActivity : AppCompatActivity() {
+class LoginActivity : RsbActivity() {
 
     private lateinit var session: SessionManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = SessionManager(this)
-        requestAllPermissions()
-
-        // [LOCATION FIX] Employee without Location permission must not jump to Dashboard
-        // (Dashboard sends them back here -> endless loop, tracking never starts). Show permission dialog instead (onResume).
-        if (session.isLoggedIn() && (session.isAdmin() || hasLocationPermissions())) {
-            startPersistentTrackingIfEmployee()
-            startActivity(Intent(this, DashboardActivity::class.java))
-            finish()
+        if (session.isLoggedIn()) {
+            goNext()
             return
         }
+        // Old app login (without sign-in token) -> sign in once again
+        if (getSharedPreferences("rsb_telecrm_prefs", MODE_PRIVATE).getBoolean("logged_in", false)) session.logout()
 
-        val root = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#F5F6FA"))
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(C.BG)
             isFillViewport = true
         }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(56, 72, 56, 72)
-        }
+        val col = vbox().apply { setPadding(dp(18), dp(20), dp(18), dp(24)) }
 
-        val badge = TextView(this).apply {
-            text = "RSB REAL ESTATE BUYERS • PUNE"
-            setTextColor(Color.parseColor("#059669"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 12)
-        }
-        val title = TextView(this).apply {
-            text = "RSB Tele-CRM"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
-        }
-        val subtitle = TextView(this).apply {
-            text = "Sign in to your official advisor account"
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 48)
-        }
+        // Navy hero card (from the approved design)
+        val hero = card(22, C.NAVY, 30)
+        val brandRow = hbox()
+        brandRow.addView(logoView(54, 16))
+        val brandCol = vbox().apply { setPadding(dp(12), 0, 0, 0) }
+        brandCol.addView(txt("RSB Real Estate Buyers", 15f, Color.WHITE, BOLD))
+        brandCol.addView(txt("Tele-CRM • Pune", 12f, Color.parseColor("#AEB5CC"), MEDIUM).apply { setPadding(0, dp(3), 0, 0) })
+        brandRow.addView(brandCol)
+        hero.addView(brandRow)
+        hero.addView(spacer(1, 56))
+        hero.addView(pill("Secure staff sign-in", Color.WHITE, C.NAVY_3).apply { layoutParams = lpMW(0, 14, this@LoginActivity).apply { width = LinearLayout.LayoutParams.WRAP_CONTENT } })
+        hero.addView(txt("Every lead.\nEvery call.\nOne pocket CRM.", 30f, Color.WHITE, BOLD).apply { setLineSpacing(0f, 1.05f) })
+        col.addView(hero, lpMW(0, 18, this))
 
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(44, 48, 44, 48)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 48f
-                setStroke(2, Color.parseColor("#E2E8F0"))
-            }
-        }
+        val userBox = field("Username", "Enter your username", false)
+        val passBox = field("Password", "Enter your password", true)
+        col.addView(userBox.first, lpMW(0, 10, this))
+        col.addView(passBox.first, lpMW(0, 18, this))
 
-        val userField = EditText(this).apply {
-            hint = "Username"
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 15f
-            setPadding(36, 32, 36, 32)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F8FAFC"))
-                cornerRadius = 28f
-                setStroke(2, Color.parseColor("#CBD5E1"))
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 28)
-            }
-        }
+        val status = txt("", 13f, C.RED, MEDIUM).apply { gravity = Gravity.CENTER }
+        if (intent.getBooleanExtra("expired", false)) status.text = "Please sign in again."
 
-        val passField = EditText(this).apply {
-            hint = "Password"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 15f
-            setPadding(36, 32, 36, 32)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F8FAFC"))
-                cornerRadius = 28f
-                setStroke(2, Color.parseColor("#CBD5E1"))
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 36)
-            }
-        }
+        val btn = pillBtn("Sign in", C.NAVY, Color.WHITE, R.drawable.ic_chevron, 54)
+        col.addView(btn, lpMW(0, 12, this))
+        col.addView(status, lpMW(0, 16, this))
 
-        val loginBtn = Button(this).apply {
-            text = "Sign In"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = 32f
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 132)
-        }
+        val note = card(14, Color.WHITE, 20).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        note.addView(circleBtn(R.drawable.ic_shield, C.GREEN_BG, C.GREEN, 40, 20))
+        val nCol = vbox().apply { setPadding(dp(12), 0, 0, 0) }
+        nCol.addView(txt("Client numbers stay hidden", 13f, C.TEXT, BOLD))
+        nCol.addView(txt("Calls go through the office line. Staff location is shared only during the shift.", 11f, C.MUTED, REGULAR).apply { setPadding(0, dp(3), 0, 0) })
+        note.addView(nCol, lpWeight(this))
+        col.addView(note)
 
-        val statusTxt = TextView(this).apply {
-            setTextColor(Color.parseColor("#DC2626"))
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 24, 0, 0)
-        }
+        scroll.addView(col)
+        setContentView(scroll)
 
-        loginBtn.setOnClickListener {
-            if (!hasAllRequiredPermissions()) {
-                showMandatoryPermissionDialog()
-                return@setOnClickListener
-            }
-            val u = userField.text.toString().trim()
-            val p = passField.text.toString().trim()
+        val doLogin: () -> Unit = {
+            val u = userBox.second.text.toString().trim()
+            val p = passBox.second.text.toString()
             if (u.isEmpty() || p.isEmpty()) {
-                statusTxt.text = "Please enter username and password"
-                return@setOnClickListener
-            }
-            loginBtn.isEnabled = false
-            loginBtn.text = "Signing in..."
-            lifecycleScope.launch {
-                val res = ApiClient.postJson(
-                    ApiClient.MAIN_API_URL,
-                    JSONObject().put("sub", "login").put("username", u).put("password", p)
-                )
-                if (res.optString("status") == "success") {
-                    val user = res.getJSONObject("user")
-                    session.saveUser(
-                        user.optInt("id", 0),
-                        user.optBoolean("is_admin", false),
-                        user.optString("name", u),
-                        user.optString("role", "Presales"),
-                        user.optString("virtual_line", "+91 7965562217"),
-                        user.optString("photo_url", "")
-                    )
-                    startPersistentTrackingIfEmployee()
-                    startActivity(Intent(this@LoginActivity, DashboardActivity::class.java))
-                    finish()
-                } else {
-                    loginBtn.isEnabled = true
-                    loginBtn.text = "Sign In"
-                    statusTxt.text = res.optString("message", "Invalid credentials")
-                }
-            }
-        }
-
-        card.addView(userField)
-        card.addView(passField)
-        card.addView(loginBtn)
-        card.addView(statusTxt)
-        container.addView(badge)
-        container.addView(title)
-        container.addView(subtitle)
-        container.addView(card)
-        root.addView(container)
-        setContentView(root)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (session.isLoggedIn()) {
-            if (hasAllRequiredPermissions()) {
-                startPersistentTrackingIfEmployee()
-                startActivity(Intent(this, DashboardActivity::class.java))
-                finish()
+                status.text = "Please enter username and password"
             } else {
-                showMandatoryPermissionDialog()
+                btn.isEnabled = false
+                (btn.getChildAt(btn.childCount - 1) as? TextView)?.text = "Signing in..."
+                lifecycleScope.launch {
+                    val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "login").put("username", u).put("password", p))
+                    val token = res.optString("token", "")
+                    if (res.optString("status") == "success" && token.isNotEmpty()) {
+                        val user = res.getJSONObject("user")
+                        session.saveUser(
+                            user.optInt("id", 0), user.optBoolean("is_admin", false), user.optString("name", u),
+                            user.optString("role", "Presales"), user.optString("virtual_line", ""), user.optString("photo_url", ""), token
+                        )
+                        goNext()
+                    } else {
+                        btn.isEnabled = true
+                        (btn.getChildAt(btn.childCount - 1) as? TextView)?.text = "Sign in"
+                        status.text = res.optString("message", "Wrong username or password")
+                    }
+                }
             }
         }
+        btn.setOnClickListener { doLogin() }
+        passBox.second.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) { doLogin(); true } else false
+        }
     }
 
-    private fun hasAllRequiredPermissions(): Boolean {
-        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val bgOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-        } else true
-        val notifOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        } else true
-        return fineOk && bgOk && notifOk
+    private fun field(label: String, hint: String, password: Boolean): Pair<LinearLayout, EditText> {
+        val box = vbox().apply {
+            background = roundBg(Color.WHITE, 18)
+            setPadding(dp(16), dp(10), dp(16), dp(6))
+        }
+        box.addView(txt(label, 11f, C.MUTED, MEDIUM))
+        val et = EditText(this).apply {
+            this.hint = hint
+            setHintTextColor(C.HINT)
+            setTextColor(C.TEXT)
+            textSize = 15f
+            typeface = MEDIUM
+            background = null
+            setPadding(0, dp(6), 0, dp(6))
+            isSingleLine = true
+            inputType = if (password) InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = if (password) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_NEXT
+        }
+        box.addView(et)
+        return Pair(box, et)
     }
 
-    private fun showMandatoryPermissionDialog() {
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Permissions Required")
-            .setMessage("You are not allowed to use this app, you have to allow all permissions (Location: Allow all the time & Notifications).")
-            .setCancelable(false)
-            .setPositiveButton("Open Settings") { _, _ ->
-                val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = android.net.Uri.fromParts("package", packageName, null)
-                }
-                startActivity(intent)
+    /** Employee -> must allow all phone settings first. Admin -> no location at all, only notifications. */
+    private fun goNext() {
+        if (session.isAdmin()) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
+                return
             }
-            .show()
-    }
-
-    private fun hasLocationPermissions(): Boolean {
-        val fineOk = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val bgOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
-        } else true
-        return fineOk && bgOk
-    }
-
-    private fun startPersistentTrackingIfEmployee() {
-        if (!session.isAdmin() && session.getEmpId() > 0) {
-            // [LOCATION FIX] Android 14: starting a location foreground service without Location permission crashes the app
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
-            try {
-                val svc = Intent(this, LocationTrackingService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(svc)
-                } else {
-                    startService(svc)
-                }
-            } catch (e: Exception) { }
-        }
-    }
-
-    private fun requestAllPermissions() {
-        val perms = mutableListOf(
-            Manifest.permission.ACCESS_FINE_LOCATION,
-            Manifest.permission.ACCESS_COARSE_LOCATION
-        )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            perms.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        val missing = perms.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isNotEmpty()) {
-            ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)
+            openDashboard()
         } else {
-            requestBackgroundLocationIfNeeded()
+            if (PermissionGateActivity.allRequiredOk(this)) openDashboard()
+            else {
+                startActivity(Intent(this, PermissionGateActivity::class.java))
+                finish()
+            }
         }
     }
 
-    // [LOCATION FIX] "Allow all the time" (background location) was never requested by the app.
-    // Android 10+ requires it to be asked separately, only after foreground location is granted.
-    private fun requestBackgroundLocationIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 102)
-        }
+    private fun openDashboard() {
+        Background.ensureRunning(this)
+        startActivity(Intent(this, DashboardActivity::class.java))
+        finish()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 101) {
-            requestBackgroundLocationIfNeeded()
-        }
-        if (session.isLoggedIn()) {
-            startPersistentTrackingIfEmployee()
-        }
+        if (requestCode == 301) openDashboard() // admin: notifications are optional
     }
 }

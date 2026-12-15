@@ -1,1300 +1,773 @@
 package com.rsbrealestate.telecrm
 
 import android.app.AlertDialog
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
-import android.provider.MediaStore
 import android.text.Editable
+import android.text.InputType
 import android.text.TextWatcher
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.GravityCompat
 import androidx.drawerlayout.widget.DrawerLayout
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
-import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.*
 
-class DashboardActivity : AppCompatActivity() {
+class DashboardActivity : RsbActivity() {
 
     private lateinit var session: SessionManager
-    private lateinit var drawerLayout: DrawerLayout
-    private lateinit var leadsContainer: LinearLayout
-    private lateinit var avatarImg: ImageView
-    private lateinit var empNameTxt: TextView
-    private lateinit var empSubTxt: TextView
-    private lateinit var totalLeadsTxt: TextView
-    private lateinit var dueTodayTxt: TextView
-    private lateinit var overdueTxt: TextView
-    private lateinit var hotLeadTxt: TextView
-    private lateinit var newLeadTxt: TextView
-    private lateinit var callDoneTxt: TextView
-    private lateinit var notIntTxt: TextView
-    private lateinit var notifBadgeTxt: TextView
+    private lateinit var drawer: DrawerLayout
+    private lateinit var root: FrameLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var body: LinearLayout
+    private lateinit var titleTxt: TextView
+    private lateinit var subTxt: TextView
+    private lateinit var badge: TextView
+    private var footer: View? = null
 
-    private var allLeads = JSONArray()
-    private var allEmployees = JSONArray()
-    private var recentNotifications = JSONArray()
-    private var currentFilter = "ALL"
-    private var searchQuery = ""
-    private var activeBottomTab = 0
+    private var tab = RsbNav.HOME
+    private var stats = JSONObject()
+    private var leads = JSONArray()
+    private var employees = JSONArray()
+    private var calls = JSONArray()
+    private var loaded = false
+    private var leadFilter = "All"
+    private var leadQuery = ""
+    private var refreshJob: Job? = null
+    private var receiverOn = false
 
-    private val pickPhotoLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri != null) {
-            uploadProfilePhoto(uri)
-        }
+    private val pickPhoto = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) uploadPhoto(uri)
+    }
+
+    private val alertsReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { updateBadge() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = SessionManager(this)
-        if (!session.isLoggedIn()) {
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
-            return
-        }
+        if (!session.isLoggedIn()) { goLogin(); return }
+        tab = intent.getStringExtra("tab") ?: RsbNav.HOME
 
-        val fineOk = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val bgOk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        } else true
-        if (!session.isAdmin() && (!fineOk || !bgOk)) {
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
-            return
-        }
+        drawer = DrawerLayout(this)
+        root = FrameLayout(this).apply { setBackgroundColor(C.BG) }
+        val col = vbox()
+        col.addView(header())
+        scroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
+        body = vbox().apply { setPadding(dp(16), dp(4), dp(16), dp(110)) }
+        scroll.addView(body)
+        col.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        root.addView(col)
+        drawer.addView(root, DrawerLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        drawer.addView(buildDrawer(), DrawerLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.MATCH_PARENT).apply { gravity = GravityCompat.START })
+        setContentView(drawer)
 
-        if (!session.isAdmin() && session.getEmpId() > 0) {
-            val svc = Intent(this, LocationTrackingService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc)
-        }
-
-        drawerLayout = DrawerLayout(this)
-        val mainFrame = RelativeLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#F5F6FA"))
-        }
-
-        // Persistent Top Header Bar (Menu + Brand + Notification Bell)
-        val topHeader = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(36, 28, 36, 20)
-            setBackgroundColor(Color.parseColor("#F5F6FA"))
-        }
-
-        val menuBtn = TextView(this).apply {
-            text = "☰"
-            textSize = 20f
-            setTextColor(Color.parseColor("#0F172A"))
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 48f
-            }
-            layoutParams = LinearLayout.LayoutParams(96, 96)
-            setOnClickListener { drawerLayout.openDrawer(GravityCompat.START) }
-        }
-
-        val brandWrap = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 0, 12, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        brandWrap.addView(TextView(this).apply {
-            text = "RSB Real Estate"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        brandWrap.addView(TextView(this).apply {
-            text = "📞 ${session.getVirtualLine()}"
-            setTextColor(Color.parseColor("#059669"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-
-        // Admin-Only Top GPS Radar Shortcut (Hidden from Employees)
-        if (session.isAdmin()) {
-            val topMapBtn = TextView(this).apply {
-                text = "📍"
-                textSize = 17f
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    setColor(Color.WHITE)
-                    cornerRadius = 48f
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when {
+                    drawer.isDrawerOpen(GravityCompat.START) -> drawer.closeDrawer(GravityCompat.START)
+                    tab != RsbNav.HOME -> showTab(RsbNav.HOME)
+                    else -> moveTaskToBack(true) // keep the shift running, just hide the app
                 }
-                layoutParams = LinearLayout.LayoutParams(96, 96).apply { setMargins(0, 0, 14, 0) }
-                setOnClickListener { startActivity(Intent(this@DashboardActivity, LiveMapActivity::class.java)) }
             }
-            topHeader.addView(menuBtn)
-            topHeader.addView(brandWrap)
-            topHeader.addView(topMapBtn)
-        } else {
-            topHeader.addView(menuBtn)
-            topHeader.addView(brandWrap)
-        }
-
-        val bellFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(96, 96)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 48f
-            }
-            setOnClickListener { showFacebookStyleNotificationsPage() }
-        }
-        bellFrame.addView(TextView(this).apply {
-            text = "🔔"
-            textSize = 17f
-            gravity = Gravity.CENTER
         })
-        notifBadgeTxt = TextView(this).apply {
-            text = "•"
-            setTextColor(Color.WHITE)
-            textSize = 9f
-            typeface = Typeface.DEFAULT_BOLD
+        showTab(tab)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra("tab")?.let { showTab(it) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!::session.isInitialized || !session.isLoggedIn()) return
+        // Employees cannot work with location / alerts switched off
+        if (session.isEmployee() && !PermissionGateActivity.allRequiredOk(this)) {
+            startActivity(Intent(this, PermissionGateActivity::class.java))
+            return
+        }
+        Background.ensureRunning(this)
+        if (!receiverOn) {
+            ContextCompat.registerReceiver(this, alertsReceiver, IntentFilter(AlertPoller.ACTION_UPDATED), ContextCompat.RECEIVER_NOT_EXPORTED)
+            receiverOn = true
+        }
+        updateBadge()
+        refreshJob?.cancel()
+        refreshJob = lifecycleScope.launch {
+            while (isActive) {
+                loadData()
+                delay(60000)
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        refreshJob?.cancel()
+        if (receiverOn) {
+            try { unregisterReceiver(alertsReceiver) } catch (e: Exception) { }
+            receiverOn = false
+        }
+    }
+
+    // ---------------- Header + footer ----------------
+
+    private fun header(): LinearLayout {
+        val h = hbox().apply { setPadding(dp(16), dp(14), dp(16), dp(10)) }
+        h.addView(circleBtn(R.drawable.ic_menu, Color.WHITE, C.NAVY, desc = "Menu").apply {
+            setOnClickListener { drawer.openDrawer(GravityCompat.START) }
+        })
+        val c = vbox().apply { setPadding(dp(12), 0, dp(8), 0) }
+        titleTxt = txt("", 18f, C.TEXT, BOLD, 1)
+        subTxt = txt("", 12f, C.MUTED, MEDIUM, 1).apply { setPadding(0, 0, 0, dp(3)) }
+        c.addView(subTxt)
+        c.addView(titleTxt)
+        h.addView(c, lpWeight(this))
+        val bellWrap = FrameLayout(this)
+        bellWrap.addView(circleBtn(R.drawable.ic_bell, Color.WHITE, C.NAVY, desc = "Notifications").apply {
+            setOnClickListener { RsbNav.go(this@DashboardActivity, RsbNav.ALERTS) }
+        })
+        badge = txt("", 10f, Color.WHITE, BOLD).apply {
             gravity = Gravity.CENTER
+            background = roundBg(C.RED, 99, Color.WHITE, 2)
+            minWidth = dp(20)
+            setPadding(dp(5), dp(2), dp(5), dp(2))
             visibility = View.GONE
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#EF4444"))
-                cornerRadius = 24f
-            }
         }
-        bellFrame.addView(notifBadgeTxt, FrameLayout.LayoutParams(34, 34, Gravity.TOP or Gravity.END))
-        topHeader.addView(bellFrame)
+        bellWrap.addView(badge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END))
+        h.addView(bellWrap)
+        return h
+    }
 
-        mainFrame.addView(topHeader, RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            RelativeLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_TOP)
-        })
+    private fun updateBadge() {
+        if (!::badge.isInitialized) return
+        val n = session.unreadCount()
+        badge.text = if (n > 99) "99+" else n.toString()
+        badge.visibility = if (n > 0) View.VISIBLE else View.GONE
+    }
 
-        // Persistent Bottom Floating Pill Navigation Bar (GPS tab shown ONLY to Admin)
-        val bottomDock = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(24, 14, 24, 14)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = 72f
-            }
+    /** Footer / menu: Home, Leads and Calls are tabs of this screen. */
+    fun showTab(key: String) {
+        if (!::body.isInitialized) { tab = key; return }
+        tab = when (key) { RsbNav.LEADS, RsbNav.CALLS -> key; else -> RsbNav.HOME }
+        footer?.let { root.removeView(it) }
+        footer = RsbNav.attachFooter(this, root, tab)
+        val first = session.getEmpName().split(" ").firstOrNull() ?: ""
+        when (tab) {
+            RsbNav.HOME -> { subTxt.text = greeting() + ","; titleTxt.text = if (session.isAdmin()) "Director" else first }
+            RsbNav.LEADS -> { subTxt.text = if (session.isAdmin()) "All form leads" else "Assigned to you"; titleTxt.text = "Leads" }
+            RsbNav.CALLS -> { subTxt.text = "Office line " + session.getVirtualLine(); titleTxt.text = "Calls" }
         }
-        val tabItems = if (session.isAdmin()) {
-            listOf(
-                Triple("⊞", "Home", "HOME"),
-                Triple("👥", "Leads", "LEADS"),
-                Triple("📞", "Calls", "CALLS"),
-                Triple("📍", "GPS", "GPS"),
-                Triple("💬", "Chats", "CHATS")
-            )
-        } else {
-            listOf(
-                Triple("⊞", "Home", "HOME"),
-                Triple("👥", "Leads", "LEADS"),
-                Triple("📞", "Calls", "CALLS"),
-                Triple("💬", "Chats", "CHATS")
-            )
-        }
-        tabItems.forEachIndexed { idx, tabTriple ->
-            val tabKey = tabTriple.third
-            val isCenter = (tabKey == "CALLS")
-            val isSel = (idx == activeBottomTab)
-            val itemWrap = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    setColor(
-                        when {
-                            isCenter -> Color.parseColor("#F4B942")
-                            isSel -> Color.WHITE
-                            else -> Color.TRANSPARENT
-                        }
-                    )
-                    cornerRadius = 48f
-                }
-                layoutParams = LinearLayout.LayoutParams(132, 114).apply { setMargins(8, 0, 8, 0) }
-                setOnClickListener {
-                    when (tabKey) {
-                        "HOME" -> { activeBottomTab = idx; currentFilter = "ALL"; loadDashboardData() }
-                        "LEADS" -> { activeBottomTab = idx; currentFilter = "ALL"; loadDashboardData() }
-                        "CALLS" -> { showAndroidPhoneCallHistoryScreen() }
-                        "GPS" -> { startActivity(Intent(this@DashboardActivity, LiveMapActivity::class.java)) }
-                        "CHATS" -> { startActivity(Intent(this@DashboardActivity, WhatsAppChatActivity::class.java).putExtra("open_list", true)) }
-                    }
-                }
-            }
-            itemWrap.addView(TextView(this).apply {
-                text = tabTriple.first
-                textSize = 15f
-                gravity = Gravity.CENTER
-                setTextColor(if (isCenter || isSel) Color.parseColor("#0F172A") else Color.WHITE)
-            })
-            itemWrap.addView(TextView(this).apply {
-                text = tabTriple.second
-                textSize = 9f
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setTextColor(if (isCenter || isSel) Color.parseColor("#0F172A") else Color.parseColor("#CBD5E1"))
-            })
-            bottomDock.addView(itemWrap)
-        }
+        refreshDrawerSelection()
+        render()
+        scroll.scrollTo(0, 0)
+        if (tab == RsbNav.CALLS) loadCalls()
+    }
 
-        mainFrame.addView(bottomDock, RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.WRAP_CONTENT,
-            RelativeLayout.LayoutParams.WRAP_CONTENT
-        ).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-            addRule(RelativeLayout.CENTER_HORIZONTAL)
-            setMargins(0, 0, 0, 24)
-        })
+    private fun greeting(): String {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when { h < 12 -> "Good morning"; h < 17 -> "Good afternoon"; else -> "Good evening" }
+    }
 
-        // Scrollable Dashboard Content strictly ABOVE Bottom Navigation Bar so Dock never gets clipped
-        val scroll = ScrollView(this).apply {
-            clipToPadding = false
-            setPadding(36, 8, 36, 48)
-        }
-        val contentCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
+    // ---------------- Data ----------------
 
-        // Profile Row
-        val profileRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 8, 0, 28)
-        }
-        avatarImg = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E2E8F0"))
-                cornerRadius = 36f
-            }
-            layoutParams = LinearLayout.LayoutParams(124, 124)
-            setOnClickListener { pickPhotoLauncher.launch("image/*") }
-        }
-        loadAvatarImage(session.getPhotoUrl())
-
-        val nameCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(28, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        empNameTxt = TextView(this).apply {
-            text = session.getEmpName()
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        empSubTxt = TextView(this).apply {
-            text = "${session.getEmpRole()} • ${session.getVirtualLine()}"
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 12f
-        }
-        nameCol.addView(empNameTxt)
-        nameCol.addView(empSubTxt)
-        profileRow.addView(avatarImg)
-        profileRow.addView(nameCol)
-        contentCol.addView(profileRow)
-
-        // My Activity Card
-        val actCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(36, 28, 36, 28)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 40f
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 24)
-            }
-        }
-        actCard.addView(TextView(this).apply {
-            text = "My Activity"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, 0, 18)
-        })
-        val actRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        totalLeadsTxt = createMetricCol(actRow, "Total leads", "#0F172A") { currentFilter = "ALL"; renderLeads() }
-        dueTodayTxt = createMetricCol(actRow, "Due today", "#2563EB") { currentFilter = "DUE"; renderLeads() }
-        overdueTxt = createMetricCol(actRow, "Overdue", "#E11D48") { currentFilter = "OVERDUE"; renderLeads() }
-        actCard.addView(actRow)
-        contentCol.addView(actCard)
-
-        // 2x2 Pastel KPI Grid
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        hotLeadTxt = createPastelTile(row1, "Todays Hot Lead", "#DCFCE7") { currentFilter = "HOT"; renderLeads() }
-        newLeadTxt = createPastelTile(row1, "Todays New Lead", "#D1FAE5") { currentFilter = "NEW"; renderLeads() }
-        contentCol.addView(row1)
-
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 18, 0, 28)
-            }
-        }
-        callDoneTxt = createPastelTile(row2, "Todays Call Done", "#FFEDD5") { currentFilter = "DONE"; renderLeads() }
-        notIntTxt = createPastelTile(row2, "Not Interested", "#E0F2FE") { currentFilter = "NOT_INT"; renderLeads() }
-        contentCol.addView(row2)
-
-        // My Leads Header + Search Bar
-        val leadsHeader = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 4, 0, 16)
-        }
-        leadsHeader.addView(TextView(this).apply {
-            text = "My Leads"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val allLeadsPill = TextView(this).apply {
-            text = "All Leads"
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(28, 12, 28, 12)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = 32f
-            }
-            setOnClickListener { currentFilter = "ALL"; renderLeads() }
-        }
-        leadsHeader.addView(allLeadsPill)
-        contentCol.addView(leadsHeader)
-
-        val searchBox = EditText(this).apply {
-            hint = "🔍 Search name, phone or project..."
-            setHintTextColor(Color.parseColor("#94A3B8"))
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 13f
-            setPadding(32, 24, 32, 24)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 32f
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 22)
-            }
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                    searchQuery = s?.toString()?.trim()?.lowercase() ?: ""
-                    renderLeads()
-                }
-                override fun afterTextChanged(s: Editable?) {}
-            })
-        }
-        contentCol.addView(searchBox)
-
-        leadsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        contentCol.addView(leadsContainer)
-
-        scroll.addView(contentCol)
-        mainFrame.addView(scroll, RelativeLayout.LayoutParams(
-            RelativeLayout.LayoutParams.MATCH_PARENT,
-            RelativeLayout.LayoutParams.MATCH_PARENT
-        ).apply {
-            addRule(RelativeLayout.BELOW, topHeader.id)
-            addRule(RelativeLayout.ABOVE, bottomDock.id)
-        })
-
-        // Left Navigation Drawer (GPS Map shown ONLY to Admin)
-        val navDrawer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0B132B"))
-            setPadding(44, 64, 44, 44)
-        }
-        navDrawer.addView(TextView(this).apply {
-            text = session.getEmpName()
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        navDrawer.addView(TextView(this).apply {
-            text = "${session.getEmpRole()} • ${session.getVirtualLine()}"
-            setTextColor(Color.parseColor("#F4B942"))
-            textSize = 12f
-            setPadding(0, 4, 0, 36)
-        })
-
-        addDrawerItem(navDrawer, "🏠  Dashboard & My Leads") { drawerLayout.closeDrawers() }
-        addDrawerItem(navDrawer, "🔔  Notifications (Facebook Style)") {
-            drawerLayout.closeDrawers()
-            showFacebookStyleNotificationsPage()
-        }
-        addDrawerItem(navDrawer, "💬  WhatsApp Customer Chats") {
-            drawerLayout.closeDrawers()
-            startActivity(Intent(this, WhatsAppChatActivity::class.java).putExtra("open_list", true))
-        }
-        addDrawerItem(navDrawer, "👥  Team Group & Staff Chat") {
-            drawerLayout.closeDrawers()
-            startActivity(Intent(this, TeamChatActivity::class.java))
-        }
-        addDrawerItem(navDrawer, "📞  Call History & Recordings") {
-            drawerLayout.closeDrawers()
-            showAndroidPhoneCallHistoryScreen()
-        }
-        if (session.isAdmin()) {
-            addDrawerItem(navDrawer, "📍  Live Employee GPS & Route Map") {
-                drawerLayout.closeDrawers()
-                startActivity(Intent(this, LiveMapActivity::class.java))
-            }
-        }
-        addDrawerItem(navDrawer, "➕  Add New Lead") {
-            drawerLayout.closeDrawers()
-            showAddLeadDialog()
-        }
-        addDrawerItem(navDrawer, "📷  Update Profile Photo") {
-            drawerLayout.closeDrawers()
-            pickPhotoLauncher.launch("image/*")
-        }
-        addDrawerItem(navDrawer, "🚪  Logout & End Shift") { performLogout() }
-
-        drawerLayout.addView(mainFrame, DrawerLayout.LayoutParams(
-            DrawerLayout.LayoutParams.MATCH_PARENT,
-            DrawerLayout.LayoutParams.MATCH_PARENT
-        ))
-        drawerLayout.addView(navDrawer, DrawerLayout.LayoutParams(760, DrawerLayout.LayoutParams.MATCH_PARENT, GravityCompat.START))
-        setContentView(drawerLayout)
-
-        loadDashboardData()
-        startRealtimePolling()
-
-        if (intent.getBooleanExtra("open_notifs", false)) {
-            Handler(Looper.getMainLooper()).postDelayed({ showFacebookStyleNotificationsPage() }, 500)
+    private suspend fun loadData() {
+        val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "dashboard"))
+        if (res.optString("status") == "success") {
+            stats = res.optJSONObject("stats") ?: JSONObject()
+            leads = res.optJSONArray("leads") ?: JSONArray()
+            employees = res.optJSONArray("employees") ?: JSONArray()
+            val photo = res.optString("emp_photo", "")
+            if (photo.isNotEmpty()) session.updatePhotoUrl(photo)
+            val first = !loaded
+            loaded = true
+            // On the Leads tab only the list is refreshed, so typing in search is not interrupted
+            if (tab == RsbNav.LEADS && !first) renderLeadList() else if (tab != RsbNav.CALLS || first) render()
+            refreshDrawerProfile()
+        } else if (!loaded) {
+            body.removeAllViews()
+            body.addView(emptyCard(R.drawable.ic_close, "Could not load", res.optString("message", "Please check the internet and try again.")))
         }
     }
 
-    private fun createMetricCol(parent: LinearLayout, label: String, colorHex: String, onClick: () -> Unit): TextView {
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { onClick() }
-        }
-        val num = TextView(this).apply {
-            text = "0"
-            setTextColor(Color.parseColor(colorHex))
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        col.addView(num)
-        col.addView(TextView(this).apply {
-            text = label
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 11f
-        })
-        parent.addView(col)
-        return num
-    }
-
-    private fun createPastelTile(parent: LinearLayout, title: String, bgHex: String, onClick: () -> Unit): TextView {
-        val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(30, 26, 30, 26)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor(bgHex))
-                cornerRadius = 36f
-            }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(0, 0, 14, 0)
-            }
-            setOnClickListener { onClick() }
-        }
-        tile.addView(TextView(this).apply {
-            text = "$title  ↗"
-            setTextColor(Color.parseColor("#1E293B"))
-            textSize = 12f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, 0, 14)
-        })
-        val pill = TextView(this).apply {
-            text = "0"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 24f
-            }
-            layoutParams = LinearLayout.LayoutParams(120, 76)
-        }
-        tile.addView(pill)
-        parent.addView(tile)
-        return pill
-    }
-
-    private fun addDrawerItem(parent: LinearLayout, label: String, onClick: () -> Unit) {
-        parent.addView(TextView(this).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(0, 26, 0, 26)
-            setOnClickListener { onClick() }
-        })
-    }
-
-    private fun loadDashboardData() {
+    private fun loadCalls() {
         lifecycleScope.launch {
-            val res = ApiClient.postJson(
-                ApiClient.MAIN_API_URL,
-                JSONObject()
-                    .put("sub", "dashboard")
-                    .put("emp_id", session.getEmpId())
-                    .put("is_admin", session.isAdmin())
-            )
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "call_history"))
             if (res.optString("status") == "success") {
-                val st = res.optJSONObject("stats") ?: JSONObject()
-                totalLeadsTxt.text = st.optInt("valid_leads", 0).toString()
-                dueTodayTxt.text = st.optInt("due_today", 0).toString()
-                overdueTxt.text = st.optInt("overdue", 0).toString()
-                hotLeadTxt.text = st.optInt("today_hot", 0).toString()
-                newLeadTxt.text = st.optInt("today_new", 0).toString()
-                callDoneTxt.text = st.optInt("today_call_done", 0).toString()
-                notIntTxt.text = st.optInt("not_interested", 0).toString()
-
-                val pUrl = res.optString("emp_photo", "")
-                if (pUrl.isNotEmpty() && pUrl != session.getPhotoUrl()) {
-                    session.updatePhotoUrl(pUrl)
-                    loadAvatarImage(pUrl)
-                }
-
-                allEmployees = res.optJSONArray("employees") ?: JSONArray()
-                allLeads = res.optJSONArray("leads") ?: JSONArray()
-                renderLeads()
+                calls = res.optJSONArray("calls") ?: JSONArray()
+                if (tab == RsbNav.CALLS) render()
             }
         }
     }
+
+    private fun render() {
+        body.removeAllViews()
+        if (!loaded && tab != RsbNav.CALLS) {
+            body.addView(txt("Loading…", 14f, C.MUTED, MEDIUM).apply { gravity = Gravity.CENTER; setPadding(0, dp(80), 0, 0) }, lpMW(ctx = this))
+            return
+        }
+        when (tab) {
+            RsbNav.HOME -> if (session.isAdmin()) renderAdminHome() else renderEmployeeHome()
+            RsbNav.LEADS -> renderLeads()
+            RsbNav.CALLS -> renderCalls()
+        }
+    }
+
+    // ---------------- Employee home ----------------
+
+    private fun renderEmployeeHome() {
+        val prof = card(16).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        prof.addView(photoView(session.getEmpName(), session.getPhotoUrl(), 56))
+        val pc = vbox().apply { setPadding(dp(14), 0, dp(6), 0) }
+        pc.addView(txt(session.getEmpName(), 17f, C.TEXT, BOLD, 1))
+        pc.addView(txt(session.getEmpRole(), 12f, C.MUTED, MEDIUM, 1).apply { setPadding(0, dp(3), 0, dp(8)) })
+        val gpsOn = PermissionGateActivity.gpsOk(this) && PermissionGateActivity.fineOk(this)
+        pc.addView(hbox().apply {
+            addView(pill(if (gpsOn) "● Location ON" else "● Location OFF", if (gpsOn) C.GREEN else C.RED, if (gpsOn) C.GREEN_BG else C.RED_BG))
+            addView(spacer(6, 1))
+            addView(pill("Shift running", C.NAVY, C.BUTTER))
+        })
+        prof.addView(pc, lpWeight(this))
+        body.addView(prof, lpMW(0, 14, this))
+
+        val act = card(18, C.NAVY, 26)
+        act.addView(hbox().apply {
+            addView(txt("My leads", 13f, Color.parseColor("#AEB5CC"), MEDIUM), lpWeight(this@DashboardActivity))
+            addView(pill("Today", C.NAVY, C.GOLD))
+        })
+        act.addView(txt(stats.optInt("valid_leads").toString(), 40f, Color.WHITE, BOLD).apply { setPadding(0, dp(8), 0, dp(4)) })
+        act.addView(txt("${stats.optInt("today_call_done")} leads updated today", 12f, Color.parseColor("#C9CEDD"), MEDIUM))
+        body.addView(act, lpMW(0, 14, this))
+
+        body.addView(bento(listOf(
+            Tile("New", stats.optInt("today_new"), C.SKY, R.drawable.ic_add, "New"),
+            Tile("Due today", stats.optInt("due_today"), C.MINT, R.drawable.ic_calendar, "Due today"),
+            Tile("Overdue", stats.optInt("overdue"), C.ROSE, R.drawable.ic_history, "Overdue"),
+            Tile("Hot", stats.optInt("today_hot"), C.PEACH, R.drawable.ic_flag, "Hot")
+        )), lpMW(0, 14, this))
+
+        val next = nextFollowup()
+        if (next != null) {
+            body.addView(sectionTitle("Next follow-up"), lpMW(4, 8, this))
+            body.addView(leadCard(next, highlight = true), lpMW(0, 14, this))
+        }
+        body.addView(sectionTitle("Recent leads", "See all") { showTab(RsbNav.LEADS) }, lpMW(4, 8, this))
+        if (leads.length() == 0) body.addView(emptyCard(R.drawable.ic_group, "No leads yet", "New leads will ring on this phone."))
+        for (i in 0 until minOf(5, leads.length())) body.addView(leadCard(leads.getJSONObject(i)), lpMW(0, 10, this))
+    }
+
+    private fun nextFollowup(): JSONObject? {
+        val today = ymd(Date())
+        var best: JSONObject? = null
+        var bestKey = ""
+        for (i in 0 until leads.length()) {
+            val l = leads.getJSONObject(i)
+            val d = l.optString("followup_date")
+            val st = cleanStatus(l.optString("status")).lowercase()
+            if (d.isEmpty() || d < today || st.contains("not interested") || st.contains("booked")) continue
+            val key = d + " " + l.optString("followup_time")
+            if (best == null || key < bestKey) { best = l; bestKey = key }
+        }
+        return best
+    }
+
+    // ---------------- Admin home ----------------
+
+    private fun renderAdminHome() {
+        val tot = card(20, C.NAVY, 28)
+        tot.addView(hbox().apply {
+            addView(txt("Total valid leads", 13f, Color.parseColor("#AEB5CC"), MEDIUM), lpWeight(this@DashboardActivity))
+            addView(pill("Form leads", C.NAVY, C.GOLD))
+        })
+        tot.addView(txt(stats.optInt("valid_leads").toString(), 44f, Color.WHITE, BOLD).apply { setPadding(0, dp(8), 0, dp(12)) })
+        var online = 0
+        for (i in 0 until employees.length()) if (employees.getJSONObject(i).optBoolean("is_online")) online++
+        tot.addView(hbox().apply {
+            addView(miniStat("${stats.optInt("today_call_done")}", "Updated today"), lpWeight(this@DashboardActivity, 1f, 8))
+            addView(miniStat("$online/${employees.length()}", "Staff online"), lpWeight(this@DashboardActivity, 1f, 8))
+            addView(miniStat("${stats.optInt("overdue")}", "Overdue"), lpWeight(this@DashboardActivity))
+        })
+        body.addView(tot, lpMW(0, 14, this))
+
+        body.addView(bento(listOf(
+            Tile("New", stats.optInt("today_new"), C.SKY, R.drawable.ic_add, "New"),
+            Tile("Due today", stats.optInt("due_today"), C.MINT, R.drawable.ic_calendar, "Due today"),
+            Tile("Hot", stats.optInt("today_hot"), C.PEACH, R.drawable.ic_flag, "Hot"),
+            Tile("Not interested", stats.optInt("not_interested"), C.ROSE, R.drawable.ic_close, "Not interested")
+        )), lpMW(0, 14, this))
+
+        val mapCard = card(16, Color.WHITE, 26).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true }
+        mapCard.addView(circleBtn(R.drawable.ic_place, C.NAVY, C.GOLD, 48, 24))
+        mapCard.addView(vbox().apply {
+            setPadding(dp(12), 0, dp(8), 0)
+            addView(txt("Live team map", 15f, C.TEXT, BOLD))
+            addView(txt("See every staff member move on the map", 12f, C.MUTED, REGULAR).apply { setPadding(0, dp(3), 0, 0) })
+        }, lpWeight(this))
+        mapCard.addView(icon(R.drawable.ic_chevron, C.MUTED, 20))
+        mapCard.setOnClickListener { RsbNav.go(this, RsbNav.MAP) }
+        body.addView(mapCard, lpMW(0, 14, this))
+
+        body.addView(sectionTitle("Team now", "Open map") { RsbNav.go(this, RsbNav.MAP) }, lpMW(4, 8, this))
+        val team = card(6, Color.WHITE, 26)
+        for (i in 0 until employees.length()) {
+            team.addView(teamRow(employees.getJSONObject(i)))
+            if (i < employees.length() - 1) team.addView(View(this).apply { setBackgroundColor(C.LINE) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(68); marginEnd = dp(14) })
+        }
+        if (employees.length() == 0) team.addView(txt("No staff yet", 13f, C.MUTED, MEDIUM).apply { setPadding(dp(14), dp(14), dp(14), dp(14)) })
+        body.addView(team, lpMW(0, 14, this))
+
+        body.addView(sectionTitle("Recent leads", "See all") { showTab(RsbNav.LEADS) }, lpMW(4, 8, this))
+        for (i in 0 until minOf(5, leads.length())) body.addView(leadCard(leads.getJSONObject(i)), lpMW(0, 10, this))
+    }
+
+    private fun miniStat(v: String, l: String): LinearLayout = vbox().apply {
+        background = roundBg(C.NAVY_2, 18)
+        setPadding(dp(12), dp(10), dp(12), dp(10))
+        addView(txt(v, 17f, Color.WHITE, BOLD))
+        addView(txt(l, 10f, Color.parseColor("#AEB5CC"), MEDIUM, 1).apply { setPadding(0, dp(3), 0, 0) })
+    }
+
+    private fun teamRow(e: JSONObject): LinearLayout {
+        val r = hbox().apply { setPadding(dp(10), dp(10), dp(10), dp(10)); isClickable = true }
+        val on = e.optBoolean("is_online")
+        val wrap = FrameLayout(this)
+        wrap.addView(photoView(e.optString("emp_name"), e.optString("emp_photo"), 46))
+        wrap.addView(View(this).apply { background = ovalBg(if (on) C.GREEN else C.HINT).apply { setStroke(dp(2), Color.WHITE) } },
+            FrameLayout.LayoutParams(dp(13), dp(13), Gravity.BOTTOM or Gravity.END))
+        r.addView(wrap)
+        val c = vbox().apply { setPadding(dp(12), 0, dp(6), 0) }
+        c.addView(txt(e.optString("emp_name"), 14f, C.TEXT, BOLD, 1))
+        val bat = e.optInt("battery_pct", -1)
+        c.addView(txt(listOf(e.optString("location_zone"), if (bat >= 0) "Battery $bat%" else "").filter { it.isNotBlank() }.joinToString("  •  "),
+            11f, C.MUTED, REGULAR, 1).apply { setPadding(0, dp(3), 0, 0) })
+        r.addView(c, lpWeight(this))
+        r.addView(vbox().apply {
+            gravity = Gravity.END
+            addView(pill("${e.optInt("lead_count")} leads", C.NAVY, Color.parseColor("#EEF0F5")))
+            addView(txt(e.optString("last_seen_ist"), 10f, C.HINT, MEDIUM).apply { setPadding(0, dp(4), 0, 0); gravity = Gravity.END })
+        })
+        r.setOnClickListener { startActivity(Intent(this, LiveMapActivity::class.java).putExtra("emp_id", e.optInt("id"))) }
+        return r
+    }
+
+    // ---------------- Shared pieces ----------------
+
+    private data class Tile(val label: String, val value: Int, val bg: Int, val iconRes: Int, val filter: String)
+
+    private fun bento(tiles: List<Tile>): LinearLayout {
+        val grid = vbox()
+        tiles.chunked(2).forEachIndexed { rowIdx, pair ->
+            val row = hbox()
+            pair.forEachIndexed { i, t ->
+                val c = vbox().apply {
+                    background = roundBg(t.bg, 24)
+                    setPadding(dp(16), dp(14), dp(16), dp(16))
+                    isClickable = true
+                    setOnClickListener { leadFilter = t.filter; showTab(RsbNav.LEADS) }
+                }
+                c.addView(hbox().apply {
+                    addView(txt(t.label, 12f, C.NAVY, BOLD, 1), lpWeight(this@DashboardActivity))
+                    addView(circleBtn(t.iconRes, Color.WHITE, C.NAVY, 30, 16))
+                })
+                c.addView(txt(t.value.toString(), 28f, C.NAVY, BOLD).apply { setPadding(0, dp(10), 0, 0) })
+                row.addView(c, lpWeight(this, 1f, if (i == 0) 10 else 0))
+            }
+            grid.addView(row, lpMW(if (rowIdx > 0) 10 else 0, 0, this))
+        }
+        return grid
+    }
+
+    private fun sectionTitle(t: String, action: String = "", onAction: (() -> Unit)? = null): LinearLayout = hbox().apply {
+        setPadding(dp(4), 0, dp(4), 0)
+        addView(txt(t, 16f, C.TEXT, BOLD), lpWeight(this@DashboardActivity))
+        if (action.isNotEmpty()) addView(txt(action, 12f, C.BLUE, BOLD).apply {
+            setPadding(dp(8), dp(4), 0, dp(4))
+            setOnClickListener { onAction?.invoke() }
+        })
+    }
+
+    private fun emptyCard(iconRes: Int, t: String, s: String): LinearLayout = card(22).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(circleBtn(iconRes, C.BG, C.MUTED, 52, 24))
+        addView(txt(t, 15f, C.TEXT, BOLD).apply { setPadding(0, dp(12), 0, dp(4)); gravity = Gravity.CENTER })
+        addView(txt(s, 12f, C.MUTED, REGULAR).apply { gravity = Gravity.CENTER })
+    }
+
+    private fun photoView(name: String, url: String, size: Int): View {
+        val fl = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)) }
+        fl.addView(avatar(name, size, size / 3), FrameLayout.LayoutParams(dp(size), dp(size)))
+        if (url.startsWith("http")) {
+            val iv = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = roundBg(Color.TRANSPARENT, size / 3)
+                clipToOutline = true
+            }
+            fl.addView(iv, FrameLayout.LayoutParams(dp(size), dp(size)))
+            Photos.load(lifecycleScope, url, iv)
+        }
+        return fl
+    }
+
+    private fun leadCard(l: JSONObject, highlight: Boolean = false): LinearLayout {
+        val c = card(14, Color.WHITE, 24).apply { isClickable = true }
+        if (highlight) c.background = roundBg(Color.WHITE, 24, C.GOLD, 2)
+        val top = hbox()
+        val name = l.optString("client_name", "Buyer").replace(" (Duplicate / Already Enquired)", "")
+        top.addView(avatar(name, 46, 16))
+        val mid = vbox().apply { setPadding(dp(12), 0, dp(8), 0) }
+        mid.addView(txt(name, 15f, C.TEXT, BOLD, 1))
+        mid.addView(txt(l.optString("masked_phone"), 12f, C.MUTED, MEDIUM, 1).apply { setPadding(0, dp(3), 0, 0) })
+        top.addView(mid, lpWeight(this))
+        top.addView(circleBtn(R.drawable.ic_call, C.GOLD, C.NAVY, 42, 20, "Call").apply {
+            setOnClickListener { openLead(l, autoCall = true) }
+        })
+        c.addView(top)
+        val tags = hbox().apply { setPadding(0, dp(12), 0, 0) }
+        val st = cleanStatus(l.optString("status"))
+        val sc = statusColors(st)
+        tags.addView(pill(st, sc.first, sc.second))
+        tags.addView(spacer(6, 1))
+        val pc = prioColors(l.optString("priority"))
+        tags.addView(pill(l.optString("priority"), pc.first, pc.second))
+        if (l.optBoolean("is_duplicate")) { tags.addView(spacer(6, 1)); tags.addView(pill("Repeat enquiry", C.RED, C.RED_BG)) }
+        c.addView(hScroll(tags))
+        val info = listOf(l.optString("project_name"), l.optString("bhk"), l.optString("budget")).filter { it.isNotBlank() }.joinToString("  •  ")
+        c.addView(txt(info, 12f, C.MUTED, REGULAR, 1).apply { setPadding(dp(2), dp(10), 0, 0) })
+        val f = l.optString("followup_date")
+        val bottom = mutableListOf<String>()
+        if (f.isNotEmpty()) bottom.add("Follow-up: " + niceDate(f) + (if (l.optString("followup_time").isNotEmpty()) ", " + l.optString("followup_time") else ""))
+        if (session.isAdmin()) bottom.add("Owner: " + l.optString("owner_name"))
+        if (bottom.isNotEmpty()) c.addView(txt(bottom.joinToString("   "), 11f, C.NAVY, MEDIUM, 1).apply { setPadding(dp(2), dp(6), 0, 0) })
+        c.setOnClickListener { openLead(l) }
+        return c
+    }
+
+    private fun ymd(d: Date): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(d)
+
+    private fun niceDate(s: String): String = try {
+        val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(s)!!
+        val tomorrow = ymd(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }.time)
+        when (s) { ymd(Date()) -> "Today"; tomorrow -> "Tomorrow"; else -> SimpleDateFormat("d MMM", Locale.US).format(d) }
+    } catch (e: Exception) { s }
+
+    private fun openLead(l: JSONObject, autoCall: Boolean = false) {
+        startActivity(Intent(this, LeadDetailActivity::class.java)
+            .putExtra("lead_json", l.toString())
+            .putExtra("lead_id", l.optInt("id"))
+            .putExtra("auto_call", autoCall))
+    }
+
+    // ---------------- Leads tab ----------------
+
+    private var leadList: LinearLayout? = null
 
     private fun renderLeads() {
-        leadsContainer.removeAllViews()
-        var shown = 0
-        for (i in 0 until allLeads.length()) {
-            val l = allLeads.getJSONObject(i)
-            val name = l.optString("client_name", "Buyer")
-            val proj = l.optString("project_name", "")
-            val status = l.optString("status", "")
-            val prio = l.optString("priority", "")
+        val top = hbox()
+        val search = hbox().apply {
+            background = roundBg(Color.WHITE, 99)
+            setPadding(dp(14), 0, dp(10), 0)
+            minimumHeight = dp(48)
+        }
+        search.addView(icon(R.drawable.ic_search, C.MUTED, 20))
+        val et = EditText(this).apply {
+            hint = "Search name, project, last 3 digits"
+            setHintTextColor(C.HINT); setTextColor(C.TEXT); textSize = 14f
+            background = null; isSingleLine = true
+            setPadding(dp(10), 0, 0, 0)
+            setText(leadQuery)
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { leadQuery = s.toString().trim(); renderLeadList() }
+            })
+        }
+        search.addView(et, lpWeight(this))
+        top.addView(search, lpWeight(this, 1f, 10))
+        top.addView(circleBtn(R.drawable.ic_add, C.NAVY, Color.WHITE, 48, 22, "Add lead").apply { setOnClickListener { addLeadDialog() } })
+        body.addView(top, lpMW(0, 12, this))
 
-            if (searchQuery.isNotEmpty() && !name.lowercase().contains(searchQuery) && !proj.lowercase().contains(searchQuery)) {
-                continue
-            }
-            val matchFilter = when (currentFilter) {
-                "HOT" -> prio.contains("Hot", true) || status.contains("Hot", true)
-                "NEW" -> status.contains("New", true)
-                "DONE" -> !status.contains("New", true)
-                "NOT_INT" -> status.contains("Not Interested", true)
+        val chips = hbox()
+        listOf("All", "New", "Due today", "Overdue", "Hot", "Site visit", "Not interested").forEach { f ->
+            chips.addView(chip(f, f == leadFilter).apply { setOnClickListener { leadFilter = f; render() } })
+            chips.addView(spacer(8, 1))
+        }
+        body.addView(hScroll(chips), lpMW(0, 12, this))
+        val ll = vbox()
+        leadList = ll
+        body.addView(ll)
+        renderLeadList()
+    }
+
+    private fun renderLeadList() {
+        val ll = leadList ?: return
+        if (tab != RsbNav.LEADS) return
+        ll.removeAllViews()
+        val today = ymd(Date())
+        val q = leadQuery.lowercase()
+        var shown = 0
+        for (i in 0 until leads.length()) {
+            val l = leads.getJSONObject(i)
+            val st = cleanStatus(l.optString("status")).lowercase()
+            val f = l.optString("followup_date")
+            val ok = when (leadFilter) {
+                "New" -> st.contains("new")
+                "Due today" -> f == today
+                "Overdue" -> f.isNotEmpty() && f < today && !st.contains("not interested") && !st.contains("booked")
+                "Hot" -> l.optString("priority").equals("Hot", true) || st.contains("hot")
+                "Site visit" -> st.contains("site visit")
+                "Not interested" -> st.contains("not interested") || st.contains("lost")
                 else -> true
             }
-            if (!matchFilter) continue
-
-            leadsContainer.addView(buildLeadCard(l))
+            if (!ok) continue
+            if (q.isNotEmpty()) {
+                val hay = (l.optString("client_name") + " " + l.optString("project_name") + " " + l.optString("last_3_digits") + " " +
+                    l.optString("owner_name") + " " + l.optString("source")).lowercase()
+                if (!hay.contains(q)) continue
+            }
+            ll.addView(leadCard(l), lpMW(0, 10, this))
             shown++
         }
-        if (shown == 0) {
-            leadsContainer.addView(TextView(this).apply {
-                text = "No matching leads found."
-                setTextColor(Color.parseColor("#64748B"))
-                gravity = Gravity.CENTER
-                setPadding(24, 48, 24, 48)
-            })
-        }
+        if (shown == 0) ll.addView(emptyCard(R.drawable.ic_search, "No leads here", "Try another filter or search."))
+        else ll.addView(txt("$shown leads", 11f, C.HINT, MEDIUM).apply { gravity = Gravity.CENTER }, lpMW(4, 0, this))
     }
 
-    private fun buildLeadCard(lead: JSONObject): LinearLayout {
-        val lid = lead.optInt("id", 0)
-        val cName = lead.optString("client_name", "Buyer")
-        val last3 = lead.optString("last_3_digits", "000")
-        val isDup = lead.optBoolean("is_duplicate", false)
-        val initials = cName.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(32, 28, 32, 28)
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE)
-                cornerRadius = 40f
-                if (isDup) setStroke(3, Color.parseColor("#F59E0B"))
-            }
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, 0, 0, 22)
-            }
+    private fun addLeadDialog() {
+        val box = vbox().apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        fun field(h: String, type: Int): EditText = EditText(this).apply {
+            hint = h; inputType = type; isSingleLine = true; textSize = 15f
+            background = roundBg(C.BG, 14); setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-
-        card.addView(TextView(this).apply {
-            text = "${lead.optString("status")} • #LEAD-$lid"
-            setTextColor(if (isDup) Color.parseColor("#D97706") else Color.parseColor("#059669"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(0, 0, 0, 14)
-        })
-
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, 22)
-        }
-        topRow.addView(TextView(this).apply {
-            text = initials.ifEmpty { "RS" }
-            setTextColor(Color.parseColor("#92400E"))
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FEF3C7"))
-                cornerRadius = 28f
-            }
-            layoutParams = LinearLayout.LayoutParams(96, 96)
-        })
-
-        val infoCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        infoCol.addView(TextView(this).apply {
-            text = cName
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 16f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        infoCol.addView(TextView(this).apply {
-            text = "${lead.optString("project_name")} • ${lead.optString("bhk")} • ${lead.optString("budget")}"
-            setTextColor(Color.parseColor("#64748B"))
-            textSize = 12f
-        })
-        topRow.addView(infoCol)
-        card.addView(topRow)
-
-        val btnRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val callBtn = Button(this).apply {
-            text = "📞  Call ••$last3"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#0F172A"))
-                cornerRadius = 28f
-            }
-            layoutParams = LinearLayout.LayoutParams(0, 108, 1f).apply { setMargins(0, 0, 16, 0) }
-            setOnClickListener { triggerMaskedCall(lid, cName, last3) }
-        }
-        val waBtn = Button(this).apply {
-            text = "💬  WhatsApp"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#065F46"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#D1FAE5"))
-                cornerRadius = 28f
-            }
-            layoutParams = LinearLayout.LayoutParams(0, 108, 1f)
-            setOnClickListener {
-                startActivity(
-                    Intent(this@DashboardActivity, WhatsAppChatActivity::class.java)
-                        .putExtra("lead_id", lid)
-                        .putExtra("client_name", cName)
-                )
-            }
-        }
-        btnRow.addView(callBtn)
-        btnRow.addView(waBtn)
-        card.addView(btnRow)
-
-        card.setOnClickListener {
-            startActivity(
-                Intent(this, LeadDetailActivity::class.java)
-                    .putExtra("lead_json", lead.toString())
-            )
-        }
-        return card
-    }
-
-    // Full-Screen Dark Softphone Dialer + Smartflo Bridge
-    private fun triggerMaskedCall(leadId: Int, clientName: String, last3: String = "000") {
-        val dlg = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-        val root = RelativeLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0B132B"))
-            setPadding(48, 56, 48, 56)
-        }
-
-        val topBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(32, 24, 32, 24)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#111C3A"))
-                cornerRadius = 32f
-            }
-        }
-        val topCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        topCol.addView(TextView(this).apply {
-            text = "Customer sees virtual number"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 11f
-        })
-        topCol.addView(TextView(this).apply {
-            text = session.getVirtualLine()
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-        })
-        topBar.addView(topCol)
-        topBar.addView(TextView(this).apply {
-            text = "Masked"
-            setTextColor(Color.parseColor("#34D399"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(24, 10, 24, 10)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#064E3B"))
-                cornerRadius = 24f
-            }
-        })
-        root.addView(topBar, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_TOP)
-        })
-
-        val centerCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val initials = clientName.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "RS" }
-        centerCol.addView(TextView(this).apply {
-            text = initials
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 30f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F5D0C5"))
-                cornerRadius = 48f
-            }
-            layoutParams = LinearLayout.LayoutParams(210, 210)
-        })
-        centerCol.addView(TextView(this).apply {
-            text = clientName
-            setTextColor(Color.WHITE)
-            textSize = 24f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, 32, 0, 8)
-        })
-        centerCol.addView(TextView(this).apply {
-            text = "+91 •••••••$last3"
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 24)
-        })
-        val statusPill = TextView(this).apply {
-            text = "• Ringing..."
-            setTextColor(Color.parseColor("#34D399"))
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(36, 12, 36, 12)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#064E3B"))
-                cornerRadius = 32f
-            }
-        }
-        centerCol.addView(statusPill)
-        val apiNoteTxt = TextView(this).apply {
-            text = "Connecting your official line..."
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 0)
-        }
-        centerCol.addView(apiNoteTxt)
-        root.addView(centerCol, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.CENTER_IN_PARENT)
-        })
-
-        val bottomRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val remarkBtn = Button(this).apply {
-            text = "✎  Done • Add remark"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#059669"))
-                cornerRadius = 36f
-            }
-            layoutParams = LinearLayout.LayoutParams(0, 128, 1f).apply { setMargins(0, 0, 20, 0) }
-            setOnClickListener {
-                dlg.dismiss()
-                for (i in 0 until allLeads.length()) {
-                    val item = allLeads.getJSONObject(i)
-                    if (item.optInt("id") == leadId) {
-                        startActivity(Intent(this@DashboardActivity, LeadDetailActivity::class.java).putExtra("lead_json", item.toString()))
-                        break
-                    }
+        val n = field("Client name", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        val p = field("Mobile number (10 digits)", InputType.TYPE_CLASS_PHONE)
+        val pr = field("Project (e.g. Upper Kharadi)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
+        box.addView(n, lpMW(0, 10, this)); box.addView(p, lpMW(0, 10, this)); box.addView(pr, lpMW(0, 4, this))
+        AlertDialog.Builder(this).setTitle("Add new lead").setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val digits = p.text.toString().filter { it.isDigit() }
+                if (digits.length < 10) {
+                    Toast.makeText(this, "Enter a 10 digit mobile number", Toast.LENGTH_SHORT).show()
+                } else lifecycleScope.launch {
+                    val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "add_lead")
+                        .put("client_name", n.text.toString().trim().ifEmpty { "New Buyer" })
+                        .put("phone", digits)
+                        .put("project_name", pr.text.toString().trim().ifEmpty { "Upper Kharadi" }))
+                    Toast.makeText(this@DashboardActivity, if (res.optString("status") == "success") "Lead added" else res.optString("message", "Could not add"), Toast.LENGTH_SHORT).show()
+                    loadData()
                 }
             }
-        }
-        val hangupBtn = TextView(this).apply {
-            text = "📵"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E11D48"))
-                cornerRadius = 64f
-            }
-            layoutParams = LinearLayout.LayoutParams(128, 128)
-            setOnClickListener { dlg.dismiss() }
-        }
-        bottomRow.addView(remarkBtn)
-        bottomRow.addView(hangupBtn)
-        root.addView(bottomRow, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-        })
-
-        dlg.setContentView(root)
-        dlg.show()
-
-        lifecycleScope.launch {
-            val res = ApiClient.postJson(
-                ApiClient.CALL_API_URL,
-                JSONObject()
-                    .put("action", "initiate_virtual_call")
-                    .put("lead_id", leadId)
-                    .put("emp_id", session.getEmpId())
-                    .put("client_name", clientName)
-            )
-            apiNoteTxt.text = res.optString("message", "Official line ringing...")
-            if (res.optString("status") == "success") {
-                statusPill.text = "• Official Line Active"
-            }
-        }
+            .setNegativeButton("Cancel", null).show()
     }
 
-    // Facebook-Style Full-Screen Notification Page
-    private fun showFacebookStyleNotificationsPage() {
-        notifBadgeTxt.visibility = View.GONE
-        val dlg = android.app.Dialog(this, android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.WHITE)
-        }
+    // ---------------- Calls tab ----------------
 
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(36, 32, 36, 24)
-            setBackgroundColor(Color.WHITE)
-        }
-        header.addView(TextView(this).apply {
-            text = "←"
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(0, 0, 28, 0)
-            setOnClickListener { dlg.dismiss() }
-        })
-        header.addView(TextView(this).apply {
-            text = "Notifications"
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        root.addView(header)
+    private fun renderCalls() {
+        val hero = card(18, C.NAVY, 26).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        hero.addView(circleBtn(R.drawable.ic_call, C.GOLD, C.NAVY, 52, 24))
+        hero.addView(vbox().apply {
+            setPadding(dp(14), 0, 0, 0)
+            addView(txt("Cloud calling", 16f, Color.WHITE, BOLD))
+            addView(txt("Tap call on any lead. The office line rings you first, then connects the client. The client's number stays hidden.", 11f, Color.parseColor("#C9CEDD"), REGULAR).apply { setPadding(0, dp(4), 0, 0) })
+        }, lpWeight(this))
+        body.addView(hero, lpMW(0, 14, this))
 
-        val scroll = ScrollView(this)
-        val listCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 8, 0, 48)
-        }
-        listCol.addView(TextView(this).apply {
-            text = "New & Recent"
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F172A"))
-            setPadding(36, 16, 36, 16)
-        })
+        body.addView(pillBtn("Call a lead", C.GOLD, C.NAVY, R.drawable.ic_call, 50).apply {
+            setOnClickListener { showTab(RsbNav.LEADS) }
+        }, lpMW(0, 16, this))
 
-        if (recentNotifications.length() == 0) {
-            listCol.addView(TextView(this).apply {
-                text = "No new notifications right now."
-                setTextColor(Color.parseColor("#64748B"))
-                gravity = Gravity.CENTER
-                setPadding(36, 80, 36, 80)
+        body.addView(sectionTitle("Recent calls", "Refresh") { loadCalls() }, lpMW(4, 8, this))
+        if (calls.length() == 0) {
+            body.addView(emptyCard(R.drawable.ic_call, "No calls yet", "Your calls will show here."))
+            return
+        }
+        val list = card(6, Color.WHITE, 26)
+        for (i in 0 until calls.length()) {
+            val c = calls.getJSONObject(i)
+            val mode = c.optString("call_mode").uppercase()
+            val incoming = mode.contains("IN") && !mode.contains("OUT")
+            val status = c.optString("call_status")
+            val s = status.lowercase()
+            val missed = s.contains("miss") || s.contains("fail") || s.contains("no answer") || s.contains("busy") || s.contains("cancel")
+            val r = hbox().apply { setPadding(dp(10), dp(10), dp(10), dp(10)); isClickable = true }
+            r.addView(circleBtn(R.drawable.ic_call, if (missed) C.RED_BG else if (incoming) C.GREEN_BG else C.BLUE_BG,
+                if (missed) C.RED else if (incoming) C.GREEN else C.BLUE, 42, 18))
+            val m = vbox().apply { setPadding(dp(12), 0, dp(6), 0) }
+            m.addView(txt(c.optString("client_name").ifEmpty { "Client" }, 14f, C.TEXT, BOLD, 1))
+            m.addView(txt((if (incoming) "Incoming" else "Outgoing") + "  •  " + status.ifEmpty { "-" } + "  •  " + c.optString("duration_fmt"),
+                11f, C.MUTED, REGULAR, 1).apply { setPadding(0, dp(3), 0, 0) })
+            r.addView(m, lpWeight(this))
+            r.addView(txt(c.optString("time_ist"), 11f, C.HINT, MEDIUM))
+            val lid = c.optInt("lead_id", 0)
+            if (lid > 0) r.setOnClickListener { startActivity(Intent(this, LeadDetailActivity::class.java).putExtra("lead_id", lid)) }
+            list.addView(r)
+        }
+        body.addView(list)
+    }
+
+    // ---------------- Side menu ----------------
+
+    private val drawerRows = mutableMapOf<String, LinearLayout>()
+    private var drawerPhotoBox: FrameLayout? = null
+
+    private fun buildDrawer(): View {
+        val panel = vbox().apply { setBackgroundColor(C.NAVY); isClickable = true }
+        val sc = ScrollView(this).apply { isFillViewport = true }
+        val col = vbox().apply { setPadding(dp(18), dp(24), dp(18), dp(18)) }
+
+        col.addView(hbox().apply {
+            addView(logoView(50, 14))
+            addView(vbox().apply {
+                setPadding(dp(12), 0, 0, 0)
+                addView(txt("RSB Real Estate", 15f, Color.WHITE, BOLD))
+                addView(txt("Buyers  •  Tele-CRM", 11f, Color.parseColor("#AEB5CC"), MEDIUM).apply { setPadding(0, dp(3), 0, 0) })
             })
+        })
+
+        val prof = hbox().apply {
+            background = roundBg(C.NAVY_2, 22)
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        val pb = FrameLayout(this)
+        drawerPhotoBox = pb
+        prof.addView(pb)
+        prof.addView(vbox().apply {
+            setPadding(dp(12), 0, 0, 0)
+            addView(txt(session.getEmpName(), 14f, Color.WHITE, BOLD, 1))
+            addView(txt(session.getEmpRole(), 11f, Color.parseColor("#AEB5CC"), MEDIUM, 1).apply { setPadding(0, dp(3), 0, 0) })
+            if (!session.isAdmin()) addView(txt("Change photo", 11f, C.GOLD, BOLD).apply {
+                setPadding(0, dp(6), 0, 0)
+                setOnClickListener { pickPhoto.launch("image/*") }
+            })
+        }, lpWeight(this))
+        col.addView(prof, lpMW(20, 10, this))
+        refreshDrawerProfile()
+
+        fun group(t: String) = col.addView(txt(t.uppercase(), 10f, Color.parseColor("#7F88A6"), BOLD).apply {
+            letterSpacing = 0.08f
+            setPadding(dp(8), dp(14), 0, dp(6))
+        })
+        fun item(key: String, res: Int, label: String, sub: String = "", action: () -> Unit) {
+            val r = hbox().apply {
+                setPadding(dp(10), dp(9), dp(10), dp(9))
+                isClickable = true
+                setOnClickListener { drawer.closeDrawer(GravityCompat.START); action() }
+            }
+            r.addView(circleBtn(res, C.NAVY_3, Color.WHITE, 38, 18))
+            r.addView(vbox().apply {
+                setPadding(dp(12), 0, 0, 0)
+                addView(txt(label, 14f, Color.WHITE, BOLD, 1))
+                if (sub.isNotEmpty()) addView(txt(sub, 11f, Color.parseColor("#9AA2BC"), REGULAR, 1).apply { setPadding(0, dp(2), 0, 0) })
+            }, lpWeight(this))
+            r.addView(icon(R.drawable.ic_chevron, Color.parseColor("#59628A"), 16))
+            col.addView(r, lpMW(0, 2, this))
+            if (key.isNotEmpty()) drawerRows[key] = r
+        }
+
+        group("Work")
+        item(RsbNav.HOME, R.drawable.ic_home, "Home") { showTab(RsbNav.HOME) }
+        item(RsbNav.LEADS, R.drawable.ic_group, if (session.isAdmin()) "All leads" else "My leads") { showTab(RsbNav.LEADS) }
+        item(RsbNav.CALLS, R.drawable.ic_call, "Calls") { showTab(RsbNav.CALLS) }
+        item("", R.drawable.ic_add, "Add a lead") { showTab(RsbNav.LEADS); addLeadDialog() }
+        group("Messages")
+        item("", R.drawable.ic_bell, "Notifications", "All alerts, newest first") { RsbNav.go(this, RsbNav.ALERTS) }
+        item("", R.drawable.ic_chat, "WhatsApp chats", "Clients you chatted with") { RsbNav.go(this, RsbNav.CHATS) }
+        item("", R.drawable.ic_group, "Team chat", "Groups and colleagues") { startActivity(Intent(this, TeamChatActivity::class.java)) }
+        if (session.isAdmin()) {
+            group("Team")
+            item("", R.drawable.ic_place, "Live team map", "Where everyone is now") { RsbNav.go(this, RsbNav.MAP) }
         } else {
-            for (i in 0 until recentNotifications.length()) {
-                val n = recentNotifications.getJSONObject(i)
-                val nType = n.optString("type", "LEAD")
-                val nLeadId = n.optInt("lead_id", 0)
-                val nTitle = n.optString("title", "")
-
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(36, 24, 36, 24)
-                    setBackgroundColor(if (i < 4) Color.parseColor("#E7F3FF") else Color.WHITE)
-                    setOnClickListener {
-                        dlg.dismiss()
-                        if (nType == "TEAM") {
-                            startActivity(Intent(this@DashboardActivity, TeamChatActivity::class.java))
-                        } else if (nType == "WHATSAPP" && nLeadId > 0) {
-                            startActivity(Intent(this@DashboardActivity, WhatsAppChatActivity::class.java).putExtra("lead_id", nLeadId).putExtra("client_name", nTitle))
-                        } else if (nLeadId > 0) {
-                            for (j in 0 until allLeads.length()) {
-                                val ld = allLeads.getJSONObject(j)
-                                if (ld.optInt("id") == nLeadId) {
-                                    startActivity(Intent(this@DashboardActivity, LeadDetailActivity::class.java).putExtra("lead_json", ld.toString()))
-                                    break
-                                }
-                            }
-                        }
-                    }
-                }
-
-                val iconBadge = TextView(this).apply {
-                    text = when (nType) {
-                        "WHATSAPP" -> "💬"
-                        "TEAM" -> "👥"
-                        "GPS_ALERT" -> "📍"
-                        else -> "🏠"
-                    }
-                    textSize = 20f
-                    gravity = Gravity.CENTER
-                    background = GradientDrawable().apply {
-                        setColor(when (nType) {
-                            "WHATSAPP" -> Color.parseColor("#25D366")
-                            "TEAM" -> Color.parseColor("#1877F2")
-                            "GPS_ALERT" -> Color.parseColor("#F59E0B")
-                            else -> Color.parseColor("#0F172A")
-                        })
-                        cornerRadius = 60f
-                    }
-                    layoutParams = LinearLayout.LayoutParams(112, 112)
-                }
-
-                val txtCol = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(28, 0, 16, 0)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                txtCol.addView(TextView(this).apply {
-                    text = "$nTitle ${n.optString("sub_tag")}"
-                    textSize = 14f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.parseColor("#0F172A"))
-                })
-                txtCol.addView(TextView(this).apply {
-                    text = n.optString("subtitle")
-                    textSize = 13f
-                    setTextColor(Color.parseColor("#334155"))
-                    setPadding(0, 4, 0, 4)
-                })
-                txtCol.addView(TextView(this).apply {
-                    text = n.optString("time_ist")
-                    textSize = 11f
-                    typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.parseColor("#1877F2"))
-                })
-
-                row.addView(iconBadge)
-                row.addView(txtCol)
-                if (i < 4) {
-                    row.addView(View(this).apply {
-                        background = GradientDrawable().apply {
-                            setColor(Color.parseColor("#1877F2"))
-                            cornerRadius = 12f
-                        }
-                        layoutParams = LinearLayout.LayoutParams(22, 22)
-                    })
-                }
-                listCol.addView(row)
+            group("Phone")
+            item("", R.drawable.ic_shield, "Phone setup", "Location, battery, alerts") {
+                startActivity(Intent(this, PermissionGateActivity::class.java))
             }
         }
-        scroll.addView(listCol)
-        root.addView(scroll)
-        dlg.setContentView(root)
-        dlg.show()
+        col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        col.addView(pillBtn("Sign out", C.NAVY_3, Color.WHITE, R.drawable.ic_logout, 50).apply {
+            setOnClickListener { confirmLogout() }
+        }, lpMW(18, 6, this))
+        col.addView(txt("Version " + appVersion(), 10f, Color.parseColor("#7F88A6"), MEDIUM).apply { gravity = Gravity.CENTER }, lpMW(6, 0, this))
+
+        sc.addView(col)
+        panel.addView(sc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        refreshDrawerSelection()
+        return panel
     }
 
-    // Native Android Phone-Style Call History Screen
-    private fun showAndroidPhoneCallHistoryScreen() {
-        lifecycleScope.launch {
-            val res = ApiClient.postJson(
-                ApiClient.MAIN_API_URL,
-                JSONObject().put("sub", "call_history").put("emp_id", session.getEmpId()).put("is_admin", session.isAdmin())
-            )
-            val calls = res.optJSONArray("calls") ?: JSONArray()
-            val dlg = android.app.Dialog(this@DashboardActivity, android.R.style.Theme_DeviceDefault_Light_NoActionBar_Fullscreen)
-            val root = LinearLayout(this@DashboardActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setBackgroundColor(Color.parseColor("#F8FAFC"))
-            }
+    private fun appVersion(): String = try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
 
-            val header = LinearLayout(this@DashboardActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(36, 32, 36, 24)
-                setBackgroundColor(Color.WHITE)
-            }
-            header.addView(TextView(this@DashboardActivity).apply {
-                text = "←"
-                textSize = 22f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#0F172A"))
-                setPadding(0, 0, 28, 0)
-                setOnClickListener { dlg.dismiss() }
-            })
-            header.addView(TextView(this@DashboardActivity).apply {
-                text = "Recents (Call History)"
-                textSize = 20f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#0F172A"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            root.addView(header)
-
-            val scroll = ScrollView(this@DashboardActivity)
-            val listCol = LinearLayout(this@DashboardActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(24, 16, 24, 48)
-            }
-            if (calls.length() == 0) {
-                listCol.addView(TextView(this@DashboardActivity).apply {
-                    text = "No recent call logs found."
-                    setTextColor(Color.parseColor("#64748B"))
-                    gravity = Gravity.CENTER
-                    setPadding(24, 80, 24, 80)
-                })
-            } else {
-                for (i in 0 until calls.length()) {
-                    val c = calls.getJSONObject(i)
-                    val cName = c.optString("client_name", "Customer")
-                    val cLid = c.optInt("lead_id", 0)
-                    val mode = c.optString("call_mode", "OUTGOING_CALL")
-                    val isIn = mode.contains("INCOMING", true)
-                    val initials = cName.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "C" }
-
-                    val card = LinearLayout(this@DashboardActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(28, 24, 28, 24)
-                        background = GradientDrawable().apply {
-                            setColor(Color.WHITE)
-                            cornerRadius = 32f
-                        }
-                        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                            setMargins(0, 0, 0, 14)
-                        }
-                    }
-                    card.addView(TextView(this@DashboardActivity).apply {
-                        text = initials
-                        setTextColor(Color.WHITE)
-                        textSize = 14f
-                        typeface = Typeface.DEFAULT_BOLD
-                        gravity = Gravity.CENTER
-                        background = GradientDrawable().apply {
-                            setColor(if (isIn) Color.parseColor("#059669") else Color.parseColor("#1E293B"))
-                            cornerRadius = 48f
-                        }
-                        layoutParams = LinearLayout.LayoutParams(92, 92)
-                    })
-
-                    val info = LinearLayout(this@DashboardActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        setPadding(24, 0, 12, 0)
-                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    }
-                    info.addView(TextView(this@DashboardActivity).apply {
-                        text = cName
-                        textSize = 15f
-                        typeface = Typeface.DEFAULT_BOLD
-                        setTextColor(Color.parseColor("#0F172A"))
-                    })
-                    info.addView(TextView(this@DashboardActivity).apply {
-                        text = "${if (isIn) "↙ Incoming" else "↗ Outgoing"} • ${c.optString("masked_client_hash")} • ${c.optString("time_ist")}"
-                        textSize = 11f
-                        setTextColor(if (isIn) Color.parseColor("#059669") else Color.parseColor("#64748B"))
-                    })
-                    card.addView(info)
-
-                    card.addView(TextView(this@DashboardActivity).apply {
-                        text = "📞"
-                        textSize = 18f
-                        gravity = Gravity.CENTER
-                        background = GradientDrawable().apply {
-                            setColor(Color.parseColor("#DCFCE7"))
-                            cornerRadius = 44f
-                        }
-                        layoutParams = LinearLayout.LayoutParams(88, 88)
-                        setOnClickListener {
-                            dlg.dismiss()
-                            triggerMaskedCall(cLid, cName, "000")
-                        }
-                    })
-                    listCol.addView(card)
-                }
-            }
-            scroll.addView(listCol)
-            root.addView(scroll)
-            dlg.setContentView(root)
-            dlg.show()
-        }
+    private fun refreshDrawerSelection() {
+        drawerRows.forEach { (k, v) -> v.background = if (k == tab) roundBg(C.NAVY_2, 18) else null }
     }
 
-    private fun showAddLeadDialog() {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 32, 48, 16)
-        }
-        val nm = EditText(this).apply { hint = "Client Full Name" }
-        val ph = EditText(this).apply { hint = "10-Digit Mobile Number" }
-        val pr = EditText(this).apply { hint = "Project (e.g. Upper Kharadi)" }
-        box.addView(nm); box.addView(ph); box.addView(pr)
+    private fun refreshDrawerProfile() {
+        val pb = drawerPhotoBox ?: return
+        pb.removeAllViews()
+        pb.addView(photoView(session.getEmpName(), session.getPhotoUrl(), 48))
+    }
 
-        AlertDialog.Builder(this)
-            .setTitle("Add New Lead")
-            .setView(box)
-            .setPositiveButton("Save Lead") { _, _ ->
+    private fun confirmLogout() {
+        val msg = if (session.isAdmin()) "Sign out from this phone?"
+                  else "Signing out stops your live location for the office. Sign out only when your shift is over."
+        AlertDialog.Builder(this).setTitle("Sign out?").setMessage(msg)
+            .setPositiveButton("Sign out") { _, _ ->
                 lifecycleScope.launch {
-                    ApiClient.postJson(
-                        ApiClient.MAIN_API_URL,
-                        JSONObject()
-                            .put("sub", "add_lead")
-                            .put("client_name", nm.text.toString())
-                            .put("phone", ph.text.toString())
-                            .put("project_name", pr.text.toString())
-                            .put("assigned_to", session.getEmpId())
-                    )
-                    loadDashboardData()
+                    ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "logout"))
+                    Background.stopAll(this@DashboardActivity)
+                    session.logout()
+                    goLogin()
                 }
             }
-            .setNegativeButton("Cancel", null)
-            .show()
+            .setNegativeButton("Cancel", null).show()
     }
 
-    private fun startRealtimePolling() {
+    private fun goLogin() {
+        startActivity(Intent(this, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        finish()
+    }
+
+    private fun uploadPhoto(uri: Uri) {
         lifecycleScope.launch {
-            while (isActive) {
-                val res = ApiClient.postJson(
-                    ApiClient.MAIN_API_URL,
-                    JSONObject()
-                        .put("sub", "check_alerts")
-                        .put("emp_id", session.getEmpId())
-                        .put("is_admin", session.isAdmin())
-                )
-                if (res.optString("status") == "success") {
-                    recentNotifications = res.optJSONArray("notifications") ?: JSONArray()
-                    val latestLead = res.optJSONObject("latest_lead")
-                    if (latestLead != null) {
-                        val lid = latestLead.optInt("id", 0)
-                        if (lid > 0 && session.getLastLeadId() in 1 until lid) {
-                            notifBadgeTxt.visibility = View.VISIBLE
-                            loadDashboardData()
-                        }
-                        if (lid > 0) session.setLastLeadId(lid)
+            val b64 = withContext(Dispatchers.IO) {
+                try {
+                    val src = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                    if (src == null) "" else {
+                        val side = minOf(src.width, src.height)
+                        val sq = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
+                        val scaled = Bitmap.createScaledBitmap(sq, 360, 360, true)
+                        val out = ByteArrayOutputStream()
+                        scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+                        Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
                     }
-                    val latestWa = res.optJSONObject("latest_wa")
-                    if (latestWa != null) {
-                        val wid = latestWa.optInt("id", 0)
-                        if (wid > 0 && session.getLastWaId() in 1 until wid) {
-                            notifBadgeTxt.visibility = View.VISIBLE
-                        }
-                        if (wid > 0) session.setLastWaId(wid)
-                    }
-                    val latestTeam = res.optJSONObject("latest_team")
-                    if (latestTeam != null) {
-                        val tid = latestTeam.optInt("id", 0)
-                        val senderId = latestTeam.optInt("sender_id", 0)
-                        if (tid > 0 && senderId != session.getEmpId() && session.getLastTeamId() in 1 until tid) {
-                            notifBadgeTxt.visibility = View.VISIBLE
-                        }
-                        if (tid > 0) session.setLastTeamId(tid)
-                    }
-                }
-                delay(15000)
+                } catch (e: Exception) { "" }
             }
-        }
-    }
-
-    private fun uploadProfilePhoto(uri: Uri) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val bmp = MediaStore.Images.Media.getBitmap(contentResolver, uri)
-                val scaled = Bitmap.createScaledBitmap(bmp, 320, 320, true)
-                val baos = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, 80, baos)
-                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
-                val res = ApiClient.postJson(
-                    ApiClient.MAIN_API_URL,
-                    JSONObject().put("sub", "upload_photo_b64").put("emp_id", session.getEmpId()).put("image_b64", b64)
-                )
-                val newUrl = res.optString("photo_url", "")
-                if (newUrl.isNotEmpty()) {
-                    session.updatePhotoUrl(newUrl)
-                    withContext(Dispatchers.Main) { loadAvatarImage(newUrl) }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-
-    private fun loadAvatarImage(urlStr: String) {
-        if (urlStr.isEmpty()) return
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val bmp = BitmapFactory.decodeStream(URL(urlStr).openStream())
-                if (bmp != null) {
-                    withContext(Dispatchers.Main) { avatarImg.setImageBitmap(bmp) }
-                }
-            } catch (_: Exception) {}
-        }
-    }
-
-    private fun performLogout() {
-        lifecycleScope.launch {
-            if (!session.isAdmin() && session.getEmpId() > 0) {
-                ApiClient.postJson(
-                    ApiClient.MAIN_API_URL,
-                    JSONObject().put("sub", "logout").put("emp_id", session.getEmpId())
-                )
-                stopService(Intent(this@DashboardActivity, LocationTrackingService::class.java))
-            }
-            session.logout()
-            startActivity(Intent(this@DashboardActivity, LoginActivity::class.java))
-            finish()
+            if (b64.isEmpty()) { Toast.makeText(this@DashboardActivity, "Could not read the photo", Toast.LENGTH_SHORT).show(); return@launch }
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "upload_photo_b64").put("image_b64", b64))
+            if (res.optString("status") == "success") {
+                session.updatePhotoUrl(res.optString("photo_url"))
+                refreshDrawerProfile()
+                render()
+                Toast.makeText(this@DashboardActivity, "Photo updated", Toast.LENGTH_SHORT).show()
+            } else Toast.makeText(this@DashboardActivity, res.optString("message", "Upload failed"), Toast.LENGTH_SHORT).show()
         }
     }
 }

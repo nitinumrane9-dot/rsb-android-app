@@ -1,308 +1,307 @@
 package com.rsbrealestate.telecrm
 
-import android.content.Intent
+import android.app.AlertDialog
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-class WhatsAppChatActivity : AppCompatActivity() {
+/**
+ * WhatsApp through the office number (client number stays hidden).
+ * The list shows ONLY clients that already have a chat, newest first, and only this employee's own leads.
+ */
+class WhatsAppChatActivity : RsbActivity() {
 
-    private var leadId = 0
-    private var openListMode = false
     private lateinit var session: SessionManager
-    private lateinit var msgContainer: LinearLayout
-    private lateinit var inboxContainer: LinearLayout
-    private lateinit var headerTitleTxt: TextView
-    private lateinit var scrollView: ScrollView
+    private lateinit var root: FrameLayout
+    private lateinit var content: LinearLayout
+    private var leadId = 0
+    private var clientName = ""
+    private var kits = JSONArray()
+    private var poll: Job? = null
+    private var lastMsgCount = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = SessionManager(this)
-        leadId = intent.getIntExtra("lead_id", 0)
-        openListMode = intent.getBooleanExtra("open_list", false) || (leadId == 0)
-        val cName = intent.getStringExtra("client_name") ?: "Messages & WhatsApp"
-
-        val root = RelativeLayout(this).apply { setBackgroundColor(Color.parseColor("#EFEAE2")) }
-
-        val topBar = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(32, 28, 32, 24)
-            setBackgroundColor(Color.parseColor("#075E54"))
-        }
-        topBar.addView(TextView(this).apply {
-            text = "←"
-            setTextColor(Color.WHITE)
-            textSize = 22f
-            setPadding(0, 0, 24, 0)
-            setOnClickListener {
-                if (!openListMode) {
-                    openListMode = true
-                    renderMode()
-                } else {
-                    finish()
-                }
-            }
-        })
-        headerTitleTxt = TextView(this).apply {
-            text = if (openListMode) "Messages (WhatsApp)" else cName
-            setTextColor(Color.WHITE)
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        topBar.addView(headerTitleTxt)
-
-        val teamBtn = TextView(this).apply {
-            text = "👥 Team"
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(22, 10, 22, 10)
-            background = GradientDrawable().apply { setColor(Color.parseColor("#F4B942")); cornerRadius = 24f }
-            setOnClickListener { startActivity(Intent(this@WhatsAppChatActivity, TeamChatActivity::class.java)) }
-        }
-        topBar.addView(teamBtn)
-        root.addView(topBar, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_TOP)
-        })
-
-        // Persistent Bottom Footer Bar
-        val bottomDock = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(24, 14, 24, 14)
-            background = GradientDrawable().apply { setColor(Color.parseColor("#0F172A")); cornerRadius = 72f }
-        }
-        val tabs = listOf(Pair("⊞", "Home"), Pair("👥", "Leads"), Pair("📞", "Calls"), Pair("💬", "Chats"))
-        tabs.forEach { t ->
-            val isChats = (t.second == "Chats")
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                background = GradientDrawable().apply {
-                    setColor(if (isChats) Color.parseColor("#F4B942") else Color.TRANSPARENT)
-                    cornerRadius = 48f
-                }
-                layoutParams = LinearLayout.LayoutParams(132, 108).apply { setMargins(8, 0, 8, 0) }
-                setOnClickListener {
-                    if (isChats) {
-                        openListMode = true
-                        renderMode()
-                    } else {
-                        finish()
-                    }
-                }
-            }
-            item.addView(TextView(this).apply {
-                text = t.first; textSize = 14f; gravity = Gravity.CENTER
-                setTextColor(if (isChats) Color.parseColor("#0F172A") else Color.WHITE)
-            })
-            item.addView(TextView(this).apply {
-                text = t.second; textSize = 9f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
-                setTextColor(if (isChats) Color.parseColor("#0F172A") else Color.parseColor("#CBD5E1"))
-            })
-            bottomDock.addView(item)
-        }
-        root.addView(bottomDock, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ALIGN_PARENT_BOTTOM)
-            addRule(RelativeLayout.CENTER_HORIZONTAL)
-            setMargins(0, 0, 0, 18)
-        })
-
-        val bottomBar = LinearLayout(this).apply {
-            id = View.generateViewId()
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(20, 14, 20, 14)
-            setBackgroundColor(Color.parseColor("#F0F2F5"))
-        }
-        val input = EditText(this).apply {
-            hint = "Type official WhatsApp message..."
-            setTextColor(Color.parseColor("#0F172A"))
-            textSize = 14f
-            setPadding(32, 20, 32, 20)
-            background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = 48f }
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(0, 0, 16, 0) }
-        }
-        val sendBtn = Button(this).apply {
-            text = "➤"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            background = GradientDrawable().apply { setColor(Color.parseColor("#00A884")); cornerRadius = 60f }
-            layoutParams = LinearLayout.LayoutParams(108, 108)
-        }
-        bottomBar.addView(input)
-        bottomBar.addView(sendBtn)
-        root.addView(bottomBar, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT).apply {
-            addRule(RelativeLayout.ABOVE, bottomDock.id)
-        })
-
-        scrollView = ScrollView(this)
-        val stack = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        inboxContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        msgContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 20, 24, 20) }
-        stack.addView(inboxContainer)
-        stack.addView(msgContainer)
-        scrollView.addView(stack)
-        root.addView(scrollView, RelativeLayout.LayoutParams(RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.MATCH_PARENT).apply {
-            addRule(RelativeLayout.BELOW, topBar.id)
-            addRule(RelativeLayout.ABOVE, bottomBar.id)
-        })
-
+        if (!session.isLoggedIn()) { finish(); return }
+        leadId = if (intent.getBooleanExtra("open_list", false)) 0 else intent.getIntExtra("lead_id", 0)
+        clientName = intent.getStringExtra("client_name") ?: ""
+        root = FrameLayout(this).apply { setBackgroundColor(C.BG) }
+        content = vbox()
+        root.addView(content)
         setContentView(root)
-
-        sendBtn.setOnClickListener {
-            val txt = input.text.toString().trim()
-            if (txt.isEmpty() || leadId == 0) return@setOnClickListener
-            input.setText("")
-            lifecycleScope.launch {
-                ApiClient.postJson(
-                    ApiClient.WA_API_URL,
-                    JSONObject()
-                        .put("wa_action", "send_masked_wa_message")
-                        .put("lead_id", leadId)
-                        .put("emp_id", session.getEmpId())
-                        .put("emp_name", session.getEmpName())
-                        .put("send_mode", "text")
-                        .put("message_text", txt)
-                )
-                refreshMessages()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (leadId > 0 && !intent.hasExtra("lead_id")) showInbox() else finish()
             }
-        }
+        })
+        if (leadId > 0) showChat(leadId, clientName) else showInbox()
+    }
 
-        renderMode()
+    override fun onPause() {
+        super.onPause()
+        poll?.cancel()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::content.isInitialized && leadId > 0) startPolling()
+    }
+
+    // ---------------- Inbox ----------------
+
+    fun showInbox() {
+        poll?.cancel()
+        leadId = 0
+        intent.removeExtra("lead_id")
+        content.removeAllViews()
+        root.removeAllViews()
+        root.addView(content)
+        content.addView(RsbNav.topBar(this, "WhatsApp", "Clients you chatted with"))
+        val sc = ScrollView(this).apply { isFillViewport = true }
+        val list = vbox().apply { setPadding(dp(16), dp(4), dp(16), dp(110)) }
+        list.addView(txt("Loading…", 14f, C.MUTED, MEDIUM).apply { gravity = Gravity.CENTER; setPadding(0, dp(60), 0, 0) })
+        sc.addView(list)
+        content.addView(sc, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        RsbNav.attachFooter(this, root, RsbNav.CHATS)
+
         lifecycleScope.launch {
-            while (isActive) {
-                refreshMessages()
-                delay(4000)
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "wa_chat"))
+            list.removeAllViews()
+            if (res.optString("status") != "success") {
+                list.addView(emptyCard("Could not load", res.optString("message", "Please check the internet.")))
+                return@launch
             }
-        }
-    }
-
-    private fun renderMode() {
-        if (openListMode) {
-            headerTitleTxt.text = "Messages (WhatsApp Inbox)"
-            inboxContainer.visibility = View.VISIBLE
-            msgContainer.visibility = View.GONE
-        } else {
-            inboxContainer.visibility = View.GONE
-            msgContainer.visibility = View.VISIBLE
-        }
-    }
-
-    private suspend fun refreshMessages() {
-        val res = ApiClient.postJson(
-            ApiClient.MAIN_API_URL,
-            JSONObject()
-                .put("sub", "wa_chat")
-                .put("lead_id", leadId)
-                .put("emp_id", session.getEmpId())
-                .put("is_admin", session.isAdmin())
-        )
-        if (res.optString("status") == "success") {
             val contacts = res.optJSONArray("contacts") ?: JSONArray()
-            inboxContainer.removeAllViews()
-            inboxContainer.setBackgroundColor(Color.WHITE)
+            if (contacts.length() == 0) {
+                list.addView(emptyCard("No chats yet", "Open a lead and tap WhatsApp to start a chat."))
+                return@launch
+            }
+            val box = card(4, Color.WHITE, 24)
             for (i in 0 until contacts.length()) {
                 val c = contacts.getJSONObject(i)
-                val cid = c.optInt("id", 0)
-                val cname = c.optString("client_name", "Buyer")
-                val initials = cname.split(" ").filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "B" }
+                if (i > 0) box.addView(View(this@WhatsAppChatActivity).apply { setBackgroundColor(C.LINE) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(70); marginEnd = dp(14) })
+                box.addView(contactRow(c))
+            }
+            list.addView(box)
+        }
+    }
 
-                val row = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(32, 26, 32, 26)
-                    setOnClickListener {
-                        leadId = cid
-                        openListMode = false
-                        headerTitleTxt.text = cname
-                        renderMode()
-                        lifecycleScope.launch { refreshMessages() }
-                    }
-                }
-                row.addView(TextView(this).apply {
-                    text = initials
-                    setTextColor(Color.WHITE)
-                    textSize = 15f
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    background = GradientDrawable().apply { setColor(Color.parseColor("#00A884")); cornerRadius = 56f }
-                    layoutParams = LinearLayout.LayoutParams(104, 104)
-                })
-                val col = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(24, 0, 12, 0)
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                col.addView(TextView(this).apply {
-                    text = cname; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(Color.parseColor("#0F172A"))
-                })
-                col.addView(TextView(this).apply {
-                    text = "${c.optString("masked_phone")} • Tap to open chat"
-                    textSize = 12f; setTextColor(Color.parseColor("#64748B"))
-                })
-                row.addView(col)
-                row.addView(TextView(this).apply {
-                    text = c.optString("last_time")
-                    textSize = 11f
-                    setTextColor(Color.parseColor("#00A884"))
-                })
-                inboxContainer.addView(row)
-            }
+    private fun contactRow(c: JSONObject): LinearLayout {
+        val name = c.optString("client_name", "Buyer")
+        val unread = c.optInt("unread_cnt", 0)
+        val r = hbox().apply { setPadding(dp(12), dp(12), dp(12), dp(12)); isClickable = true }
+        r.addView(avatar(name, 46, 23))
+        val m = vbox().apply { setPadding(dp(12), 0, dp(8), 0) }
+        m.addView(txt(name, 15f, C.TEXT, BOLD, 1))
+        val last = c.optString("last_text").replace("\n", " ")
+        m.addView(txt((if (c.optBoolean("last_out")) "You: " else "") + last.ifEmpty { c.optString("masked_phone") },
+            12f, if (unread > 0) C.TEXT else C.MUTED, if (unread > 0) MEDIUM else REGULAR, 1).apply { setPadding(0, dp(4), 0, 0) })
+        r.addView(m, lpWeight(this))
+        r.addView(vbox().apply {
+            gravity = Gravity.END
+            addView(txt(c.optString("last_time"), 11f, if (unread > 0) C.WA else C.HINT, MEDIUM))
+            if (unread > 0) addView(txt(unread.toString(), 11f, Color.WHITE, BOLD).apply {
+                gravity = Gravity.CENTER
+                background = roundBg(C.WA, 99)
+                minWidth = dp(22)
+                setPadding(dp(6), dp(3), dp(6), dp(3))
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+        })
+        r.setOnClickListener { showChat(c.optInt("id"), name) }
+        return r
+    }
 
-            if (leadId == 0 && res.optJSONObject("lead") != null) {
-                leadId = res.getJSONObject("lead").optInt("id", 0)
+    private fun emptyCard(t: String, s: String): LinearLayout = card(22).apply {
+        gravity = Gravity.CENTER_HORIZONTAL
+        addView(circleBtn(R.drawable.ic_chat, C.WA_BG, C.WA, 52, 24))
+        addView(txt(t, 15f, C.TEXT, BOLD).apply { setPadding(0, dp(12), 0, dp(4)) })
+        addView(txt(s, 12f, C.MUTED, REGULAR).apply { gravity = Gravity.CENTER })
+    }
+
+    // ---------------- One chat ----------------
+
+    private lateinit var msgList: LinearLayout
+    private lateinit var msgScroll: ScrollView
+    private lateinit var subTitle: TextView
+
+    private fun showChat(id: Int, name: String) {
+        leadId = id
+        clientName = name
+        lastMsgCount = -1
+        root.removeAllViews()
+        content.removeAllViews()
+        root.addView(content)
+
+        // Header
+        val h = hbox().apply { setPadding(dp(16), dp(14), dp(16), dp(10)) }
+        h.addView(circleBtn(R.drawable.ic_back, Color.WHITE, C.NAVY, desc = "Back").apply {
+            setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        })
+        h.addView(spacer(10, 1))
+        h.addView(avatar(name.ifEmpty { "Client" }, 42, 21))
+        val t = vbox().apply { setPadding(dp(10), 0, 0, 0) }
+        t.addView(txt(name.ifEmpty { "Client" }, 16f, C.TEXT, BOLD, 1))
+        subTitle = txt("via office WhatsApp", 11f, C.MUTED, MEDIUM, 1).apply { setPadding(0, dp(3), 0, 0) }
+        t.addView(subTitle)
+        h.addView(t, lpWeight(this))
+        h.addView(circleBtn(R.drawable.ic_person, Color.WHITE, C.NAVY, desc = "Open lead").apply {
+            setOnClickListener {
+                startActivity(android.content.Intent(this@WhatsAppChatActivity, LeadDetailActivity::class.java).putExtra("lead_id", leadId))
             }
-            val arr = res.optJSONArray("messages") ?: JSONArray()
-            msgContainer.removeAllViews()
-            for (i in 0 until arr.length()) {
-                val m = arr.getJSONObject(i)
-                val isOut = m.optString("direction") == "OUTBOUND"
-                val wrap = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = if (isOut) Gravity.END else Gravity.START
-                    setPadding(0, 8, 0, 8)
+        })
+        content.addView(h)
+
+        msgScroll = ScrollView(this).apply { isFillViewport = true }
+        msgList = vbox().apply { setPadding(dp(14), dp(6), dp(14), dp(12)) }
+        msgScroll.addView(msgList)
+        content.addView(msgScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Input bar
+        val bar = hbox().apply { setPadding(dp(12), dp(8), dp(12), dp(14)) }
+        bar.addView(circleBtn(R.drawable.ic_add, Color.WHITE, C.NAVY, 46, 22, "Send project details").apply {
+            setOnClickListener { pickKit() }
+        })
+        val et = EditText(this).apply {
+            hint = "Type a message"
+            setHintTextColor(C.HINT); setTextColor(C.TEXT); textSize = 15f
+            background = roundBg(Color.WHITE, 24)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            maxLines = 4
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        bar.addView(et, lpWeight(this, 1f, 0).apply { marginStart = dp(8); marginEnd = dp(8) })
+        val send = circleBtn(R.drawable.ic_send, C.WA, Color.WHITE, 48, 22, "Send")
+        send.setOnClickListener {
+            val msg = et.text.toString().trim()
+            if (msg.isNotEmpty()) {
+                et.setText("")
+                sendMessage(JSONObject().put("send_mode", "text").put("message_text", msg))
+            }
+        }
+        bar.addView(send)
+        content.addView(bar)
+
+        loadChat()
+        startPolling()
+    }
+
+    private fun startPolling() {
+        poll?.cancel()
+        poll = lifecycleScope.launch {
+            while (isActive) {
+                delay(8000)
+                if (leadId > 0) loadChat()
+            }
+        }
+    }
+
+    private fun loadChat() {
+        val id = leadId
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "wa_chat").put("lead_id", id))
+            if (id != leadId || !::msgList.isInitialized) return@launch
+            if (res.optString("status") != "success") return@launch
+            kits = res.optJSONArray("kits") ?: JSONArray()
+            val lead = res.optJSONObject("lead")
+            if (lead == null) {
+                msgList.removeAllViews()
+                msgList.addView(emptyCard("Chat not available", "This client is not assigned to you."))
+                return@launch
+            }
+            subTitle.text = lead.optString("masked_phone") + "  •  " + lead.optString("project_name")
+            val msgs = res.optJSONArray("messages") ?: JSONArray()
+            if (msgs.length() == lastMsgCount) return@launch
+            lastMsgCount = msgs.length()
+            msgList.removeAllViews()
+            if (msgs.length() == 0) {
+                msgList.addView(txt("No messages yet. Say hello!", 12f, C.MUTED, MEDIUM).apply {
+                    gravity = Gravity.CENTER; setPadding(0, dp(40), 0, 0)
+                }, lpMW(ctx = this@WhatsAppChatActivity))
+            }
+            var lastDay = ""
+            for (i in 0 until msgs.length()) {
+                val m = msgs.getJSONObject(i)
+                val time = m.optString("time_ist")           // "15 Dec, 01:46 PM"
+                val day = time.substringBefore(",")
+                if (day != lastDay) {
+                    msgList.addView(txt(day, 11f, C.MUTED, BOLD).apply {
+                        background = roundBg(Color.parseColor("#E1E4EB"), 99)
+                        setPadding(dp(12), dp(5), dp(12), dp(5))
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(10); bottomMargin = dp(6)
+                    })
+                    lastDay = day
                 }
-                val bubble = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(26, 18, 26, 18)
-                    background = GradientDrawable().apply {
-                        setColor(if (isOut) Color.parseColor("#D9FDD3") else Color.WHITE)
-                        cornerRadius = 28f
-                    }
-                }
-                bubble.addView(TextView(this).apply {
-                    text = m.optString("message_text")
-                    setTextColor(Color.parseColor("#0F172A"))
-                    textSize = 14f
-                })
-                bubble.addView(TextView(this).apply {
-                    text = m.optString("time_ist")
-                    setTextColor(Color.parseColor("#64748B"))
-                    textSize = 10f
-                    gravity = Gravity.END
-                })
-                wrap.addView(bubble)
-                msgContainer.addView(wrap)
+                msgList.addView(bubble(m))
             }
-            if (!openListMode) {
-                scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
+            msgScroll.post { msgScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun bubble(m: JSONObject): View {
+        val out = m.optString("direction") == "OUTBOUND"
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (out) Gravity.END else Gravity.START
+            setPadding(if (out) dp(48) else 0, dp(3), if (out) 0 else dp(48), dp(3))
+        }
+        val b = vbox().apply {
+            background = if (out) roundBg(C.NAVY, 20) else roundBg(Color.WHITE, 20)
+            setPadding(dp(14), dp(10), dp(14), dp(8))
+        }
+        if (out && session.isAdmin() && m.optString("emp_name").isNotEmpty()) {
+            b.addView(txt(m.optString("emp_name"), 11f, C.GOLD, BOLD, 1).apply { setPadding(0, 0, 0, dp(4)) })
+        }
+        b.addView(txt(m.optString("message_text"), 14f, if (out) Color.WHITE else C.TEXT, REGULAR).apply {
+            setLineSpacing(0f, 1.12f)
+            setTextIsSelectable(true)
+        })
+        b.addView(txt(m.optString("time_ist").substringAfter(", "), 10f, if (out) Color.parseColor("#AEB5CC") else C.HINT, MEDIUM).apply {
+            gravity = Gravity.END
+            setPadding(0, dp(5), 0, 0)
+        }, lpMW(ctx = this))
+        wrap.addView(b)
+        return wrap
+    }
+
+    private fun pickKit() {
+        if (kits.length() == 0) {
+            Toast.makeText(this, "No project details saved yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val names = Array(kits.length()) { i ->
+            val k = kits.getJSONObject(i)
+            k.optString("project_name") + (if (k.optString("locality").isNotEmpty()) " – " + k.optString("locality") else "")
+        }
+        AlertDialog.Builder(this).setTitle("Send project details")
+            .setItems(names) { _, which ->
+                sendMessage(JSONObject().put("send_mode", "project_kit").put("kit_id", kits.getJSONObject(which).optInt("id")))
             }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun sendMessage(extra: JSONObject) {
+        val id = leadId
+        lifecycleScope.launch {
+            val body = JSONObject().put("wa_action", "send_masked_wa_message").put("lead_id", id)
+            extra.keys().forEach { k -> body.put(k, extra.get(k)) }
+            val res = ApiClient.postJson(ApiClient.WA_API_URL, body)
+            if (res.optString("status") != "success") {
+                Toast.makeText(this@WhatsAppChatActivity, res.optString("message", "Message not sent"), Toast.LENGTH_LONG).show()
+            }
+            lastMsgCount = -1
+            loadChat()
         }
     }
 }

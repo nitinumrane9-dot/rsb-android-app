@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Live team</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root{--navy:#121A3A;--navy2:#1D2650;--gold:#F2B544;--bg:#EDEFF3;--muted:#5B6275;--hint:#8A90A2;--line:#E3E6EC;
+        --green:#17895B;--greenbg:#DDF4E9;--red:#C8372F;--redbg:#FCE4E2;--blue:#2557C7;--bluebg:#DFE9FB;--butter:#FCEFC8}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;font-family:"Plus Jakarta Sans",-apple-system,Roboto,"Segoe UI",sans-serif;color:var(--navy);background:var(--bg);overflow:hidden}
+  #map{position:absolute;inset:0}
+  .leaflet-control-attribution{font-size:9px;opacity:.7}
+  .leaflet-control-zoom{display:none}
+  /* top bar */
+  #top{position:absolute;top:12px;left:12px;right:12px;z-index:1000;display:flex;gap:10px;align-items:center}
+  .cbtn{width:46px;height:46px;border-radius:50%;background:#fff;border:0;display:grid;place-items:center;box-shadow:0 6px 18px rgba(18,26,58,.16);flex:none}
+  .cbtn svg{width:22px;height:22px;fill:var(--navy)}
+  #titlebox{flex:1;background:#fff;border-radius:999px;padding:8px 16px;box-shadow:0 6px 18px rgba(18,26,58,.16);min-width:0}
+  #titlebox b{display:block;font-size:15px}
+  #titlebox span{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  #chips{position:absolute;top:68px;left:12px;right:12px;z-index:1000;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:0;border-radius:999px;padding:8px 14px;font-weight:700;font-size:12px;font-family:inherit;background:#fff;color:var(--navy);box-shadow:0 4px 12px rgba(18,26,58,.12)}
+  .chip.on{background:var(--navy);color:#fff}
+  .chip i{font-style:normal;opacity:.6;margin-left:4px}
+  /* fit button */
+  #fit{position:absolute;right:12px;z-index:1000;transition:bottom .25s}
+  /* markers */
+  .emp{position:relative;width:52px;height:52px}
+  .emp .halo{position:absolute;inset:-10px;border-radius:50%;background:rgba(23,137,91,.25);animation:pulse 1.8s ease-out infinite}
+  .emp.idle .halo{background:rgba(242,181,68,.28)}
+  .emp.off .halo,.emp.nogps .halo{display:none}
+  .emp .ring{position:absolute;inset:0;border-radius:50%;border:4px solid var(--green);background:#fff;overflow:hidden;box-shadow:0 6px 14px rgba(18,26,58,.28);display:grid;place-items:center;font-weight:800;font-size:16px;color:var(--navy)}
+  .emp.idle .ring{border-color:var(--gold)}
+  .emp.off .ring{border-color:#9AA0B2;filter:grayscale(1);opacity:.85}
+  .emp.nogps .ring{border-color:var(--red)}
+  .emp .ring img{width:100%;height:100%;object-fit:cover}
+  .emp .tip{position:absolute;left:50%;bottom:-7px;width:14px;height:14px;background:inherit;transform:translateX(-50%) rotate(45deg)}
+  .emp .name{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;white-space:nowrap;box-shadow:0 4px 10px rgba(18,26,58,.25)}
+  .emp.sel .ring{transform:scale(1.15);transition:transform .2s}
+  .emp.sel .name{background:var(--gold);color:var(--navy)}
+  @keyframes pulse{0%{transform:scale(.6);opacity:1}100%{transform:scale(1.5);opacity:0}}
+  .office{width:46px;height:46px;border-radius:14px;background:var(--navy);display:grid;place-items:center;box-shadow:0 6px 14px rgba(18,26,58,.3);color:var(--gold);font-weight:800;font-size:12px;letter-spacing:.5px}
+  .startdot{width:16px;height:16px;border-radius:50%;background:var(--green);border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3)}
+  /* bottom sheet */
+  #sheet{position:absolute;left:0;right:0;bottom:0;z-index:1000;background:#fff;border-radius:28px 28px 0 0;box-shadow:0 -10px 30px rgba(18,26,58,.18);padding:10px 0 calc(14px + env(safe-area-inset-bottom));transition:transform .25s}
+  #handle{width:44px;height:5px;border-radius:99px;background:var(--line);margin:0 auto 10px}
+  #sheethead{display:flex;align-items:center;padding:0 18px 10px}
+  #sheethead b{font-size:16px;flex:1}
+  #sheethead span{font-size:12px;color:var(--muted)}
+  #cards{display:flex;gap:12px;overflow-x:auto;padding:2px 16px 6px;scroll-snap-type:x mandatory;scrollbar-width:none}
+  #cards::-webkit-scrollbar{display:none}
+  .card{flex:none;width:78%;max-width:300px;scroll-snap-align:center;background:var(--bg);border-radius:22px;padding:14px;border:2px solid transparent}
+  .card.sel{border-color:var(--gold);background:#FFF9EC}
+  .crow{display:flex;align-items:center;gap:12px}
+  .av{width:48px;height:48px;border-radius:16px;background:#E7E2FA;display:grid;place-items:center;font-weight:800;color:#4E3B9C;overflow:hidden;flex:none;position:relative}
+  .av img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+  .cname{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .crole{font-size:11px;color:var(--muted);margin-top:2px}
+  .pill{display:inline-block;font-size:11px;font-weight:800;padding:4px 9px;border-radius:999px;margin-top:10px}
+  .p-move{background:var(--greenbg);color:var(--green)}
+  .p-idle{background:var(--butter);color:#8A6510}
+  .p-off{background:#E6E9F2;color:var(--muted)}
+  .p-nogps{background:var(--redbg);color:var(--red)}
+  .p-office{background:var(--bluebg);color:var(--blue)}
+  .stats{display:flex;gap:8px;margin-top:12px}
+  .stat{flex:1;background:#fff;border-radius:14px;padding:8px 10px}
+  .stat b{display:block;font-size:14px}
+  .stat span{font-size:10px;color:var(--hint);font-weight:600}
+  #detail{display:none;padding:12px 16px 0}
+  #detail.show{display:block}
+  .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .dbox{background:var(--bg);border-radius:14px;padding:9px 12px}
+  .dbox span{display:block;font-size:10px;color:var(--hint);font-weight:700}
+  .dbox b{font-size:13px}
+  #empty{padding:8px 18px 4px;font-size:13px;color:var(--muted);display:none}
+  #err{position:absolute;inset:0;display:none;place-items:center;text-align:center;padding:30px;z-index:2000;background:var(--bg);font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="err"><div><b style="color:#121A3A;font-size:16px">Map could not load</b><br><br>Please check the internet and tap refresh.</div></div>
+
+<div id="top">
+  <button class="cbtn" onclick="nav('back')" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg></button>
+  <div id="titlebox"><b>Live team</b><span id="subtitle">Loading…</span></div>
+  <button class="cbtn" onclick="nav('refresh')" aria-label="Refresh"><svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg></button>
+</div>
+<div id="chips"></div>
+<button id="fit" class="cbtn" onclick="fitAll()" aria-label="Show everyone"><svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A8.99 8.99 0 0 0 13 3.06V1h-2v2.06A8.99 8.99 0 0 0 3.06 11H1v2h2.06A8.99 8.99 0 0 0 11 20.94V23h2v-2.06A8.99 8.99 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/></svg></button>
+
+<div id="sheet">
+  <div id="handle"></div>
+  <div id="sheethead"><b id="sheettitle">Team status</b><span id="sheetsub"></span></div>
+  <div id="cards"></div>
+  <div id="empty">No staff to show.</div>
+  <div id="detail"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+var map, office = null, officeLayer = null, markers = {}, team = [], selected = 0, filter = 'All',
+    trailLayer = null, trailStart = null, lastUpdate = Date.now(), fitted = false, focusId = 0;
+
+function nav(a){ try{ Android.action(a); }catch(e){} }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function initials(n){ var p = String(n||'').trim().split(/\s+/); return ((p[0]||'')[0]||'' ).toUpperCase() + ((p[1]||'')[0]||'').toUpperCase() || 'RS'; }
+function ago(sec){
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + 's ago';
+  if (sec < 3600) return Math.round(sec/60) + ' min ago';
+  if (sec < 86400) return Math.round(sec/3600) + ' hr ago';
+  return Math.round(sec/86400) + ' d ago';
+}
+function age(e){ return (e.age_sec || 0) + (Date.now() - lastUpdate)/1000; }
+function state(e){
+  if (!e.online) return 'off';
+  if (!e.gps_on) return 'nogps';
+  if ((e.speed_kmh || 0) >= 3) return 'move';
+  return 'idle';
+}
+function statusText(e){
+  var s = state(e);
+  if (s === 'off') return {cls:'p-off', t:'Offline • ' + ago(age(e))};
+  if (s === 'nogps') return {cls:'p-nogps', t:'Location OFF'};
+  if (e.inside_office) return {cls:'p-office', t:'In office'};
+  if (s === 'move') return {cls:'p-move', t:'Moving • ' + Math.round(e.speed_kmh) + ' km/h'};
+  return {cls:'p-idle', t:'Stopped'};
+}
+function photoHtml(e, cls){
+  var img = e.photo ? '<img src="' + esc(e.photo) + '" onerror="this.remove()">' : '';
+  return '<div class="' + cls + '">' + esc(initials(e.name)) + img + '</div>';
+}
+
+function init(){
+  if (typeof L === 'undefined') { document.getElementById('err').style.display = 'grid'; return; }
+  map = L.map('map', {zoomControl:false, attributionControl:true}).setView([18.5569678, 73.9548516], 13);
+  // Street map (Esri, no key needed). If it fails to load, switch to OpenStreetMap.
+  var base = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Tiles &copy; Esri'
+  }).addTo(map);
+  var tileErrors = 0, switched = false;
+  base.on('tileerror', function(){
+    if (switched || ++tileErrors < 6) return;
+    switched = true; map.removeLayer(base);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; OpenStreetMap'}).addTo(map);
+  });
+  map.on('click', function(){ select(0); });
+  placeFit();
+  setInterval(function(){ renderCards(); renderHead(); }, 5000);
+  nav('ready');
+}
+function placeFit(){
+  var h = document.getElementById('sheet').offsetHeight;
+  document.getElementById('fit').style.bottom = (h + 12) + 'px';
+}
+
+/* Called from the app every few seconds */
+window.updateTeam = function(d){
+  if (!map) return;
+  lastUpdate = Date.now();
+  team = (d.team || []).filter(function(e){ return e.lat && e.lng; }).concat((d.team || []).filter(function(e){ return !(e.lat && e.lng); }));
+  if (d.office && d.office.lat && !office) {
+    office = d.office;
+    officeLayer = L.layerGroup([
+      L.circle([office.lat, office.lng], {radius: office.radius || 100, color:'#F2B544', weight:2, fillColor:'#F2B544', fillOpacity:.15}),
+      L.marker([office.lat, office.lng], {icon: L.divIcon({className:'', html:'<div class="office">RSB</div>', iconSize:[46,46], iconAnchor:[23,23]}), zIndexOffset:-100})
+    ]).addTo(map);
+  }
+  var seen = {};
+  team.forEach(function(e){
+    if (!(e.lat && e.lng)) return;
+    seen[e.id] = true;
+    var cls = 'emp ' + state(e) + (e.id === selected ? ' sel' : '');
+    var html = '<div class="' + cls + '"><div class="halo"></div>' + photoHtml(e, 'ring') + '<div class="name">' + esc(String(e.name).split(' ')[0]) + '</div></div>';
+    var m = markers[e.id];
+    if (!m) {
+      m = L.marker([e.lat, e.lng], {icon: L.divIcon({className:'', html: html, iconSize:[52,52], iconAnchor:[26,26]})}).addTo(map);
+      m.on('click', function(ev){ L.DomEvent.stopPropagation(ev); select(e.id, true); });
+      m._html = html;
+      markers[e.id] = m;
+    } else {
+      if (m._html !== html) { m.setIcon(L.divIcon({className:'', html: html, iconSize:[52,52], iconAnchor:[26,26]})); m._html = html; }
+      glide(m, e.lat, e.lng);
+    }
+    m.setZIndexOffset(e.id === selected ? 1000 : (e.online ? 500 : 0));
+  });
+  Object.keys(markers).forEach(function(id){ if (!seen[id]) { map.removeLayer(markers[id]); delete markers[id]; } });
+  if (!fitted) {
+    fitted = true;
+    if (focusId) select(focusId, true); else fitAll();
+  }
+  renderChips(); renderHead(); renderCards();
+  if (selected) renderDetail();
+};
+
+/* Smooth movement like a delivery app */
+function glide(m, lat, lng){
+  var from = m.getLatLng();
+  if (Math.abs(from.lat - lat) < 1e-7 && Math.abs(from.lng - lng) < 1e-7) return;
+  var t0 = performance.now(), dur = 1800;
+  if (m._anim) cancelAnimationFrame(m._anim);
+  function step(t){
+    var k = Math.min(1, (t - t0)/dur); k = k < .5 ? 2*k*k : -1 + (4 - 2*k)*k;
+    m.setLatLng([from.lat + (lat - from.lat)*k, from.lng + (lng - from.lng)*k]);
+    if (k < 1) m._anim = requestAnimationFrame(step);
+  }
+  m._anim = requestAnimationFrame(step);
+  if (selected && markers[selected] === m) map.panTo([lat, lng], {animate:true, duration:1.5});
+}
+
+window.setTrail = function(empId, pts){
+  if (!map) return;
+  if (trailLayer) { map.removeLayer(trailLayer); trailLayer = null; }
+  if (trailStart) { map.removeLayer(trailStart); trailStart = null; }
+  if (empId !== selected || !pts || pts.length < 2) { renderDetail(pts ? pts.length : 0); return; }
+  var ll = pts.map(function(p){ return [p[0], p[1]]; });
+  trailLayer = L.layerGroup([
+    L.polyline(ll, {color:'#ffffff', weight:9, opacity:.9, lineJoin:'round'}),
+    L.polyline(ll, {color:'#121A3A', weight:5, opacity:.95, lineJoin:'round'})
+  ]).addTo(map);
+  var st = new Date(pts[0][2]*1000);
+  trailStart = L.marker(ll[0], {icon: L.divIcon({className:'', html:'<div class="startdot"></div>', iconSize:[16,16], iconAnchor:[8,8]})})
+    .bindTooltip('Started ' + st.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}), {direction:'top', offset:[0,-8]}).addTo(map);
+  renderDetail(pts.length);
+};
+
+window.focusEmp = function(id){ focusId = id; if (fitted) select(id, true); };
+
+function select(id, zoom){
+  selected = id || 0;
+  if (!selected) { if (trailLayer) { map.removeLayer(trailLayer); trailLayer = null; } if (trailStart) { map.removeLayer(trailStart); trailStart = null; } }
+  try { Android.select(selected); } catch(e){}
+  var e = team.filter(function(x){ return x.id === selected; })[0];
+  if (e && e.lat && zoom) map.flyTo([e.lat, e.lng], Math.max(map.getZoom(), 16), {duration:.8});
+  Object.keys(markers).forEach(function(k){
+    var m = markers[k]; var x = team.filter(function(t){ return String(t.id) === k; })[0];
+    if (!x) return;
+    var html = '<div class="emp ' + state(x) + (x.id === selected ? ' sel' : '') + '"><div class="halo"></div>' + photoHtml(x, 'ring') + '<div class="name">' + esc(String(x.name).split(' ')[0]) + '</div></div>';
+    if (m._html !== html) { m.setIcon(L.divIcon({className:'', html: html, iconSize:[52,52], iconAnchor:[26,26]})); m._html = html; }
+    m.setZIndexOffset(x.id === selected ? 1000 : (x.online ? 500 : 0));
+  });
+  renderCards(true); renderDetail();
+}
+
+function fitAll(){
+  select(0);
+  var pts = team.filter(function(e){ return e.lat && e.lng && (filter === 'All' || match(e)); }).map(function(e){ return [e.lat, e.lng]; });
+  if (office) pts.push([office.lat, office.lng]);
+  if (pts.length === 1) map.setView(pts[0], 15);
+  else if (pts.length) map.fitBounds(pts, {paddingTopLeft:[40,130], paddingBottomRight:[40, document.getElementById('sheet').offsetHeight + 30], maxZoom:16});
+}
+
+function match(e){
+  var s = state(e);
+  if (filter === 'Moving') return s === 'move';
+  if (filter === 'In office') return e.online && e.inside_office;
+  if (filter === 'Outside') return e.online && !e.inside_office;
+  if (filter === 'Offline') return s === 'off' || s === 'nogps';
+  return true;
+}
+function renderChips(){
+  var names = ['All','Moving','In office','Outside','Offline'];
+  document.getElementById('chips').innerHTML = names.map(function(n){
+    var c = team.filter(function(e){ return n === 'All' || (function(){ var f = filter; filter = n; var r = match(e); filter = f; return r; })(); }).length;
+    return '<button class="chip' + (n === filter ? ' on' : '') + '" data-f="' + n + '">' + n + '<i>' + c + '</i></button>';
+  }).join('');
+  Array.prototype.forEach.call(document.querySelectorAll('.chip'), function(b){
+    b.onclick = function(){ filter = b.getAttribute('data-f'); renderChips(); renderCards(); };
+  });
+}
+function renderHead(){
+  var on = team.filter(function(e){ return e.online; }).length;
+  document.getElementById('subtitle').textContent = on + ' of ' + team.length + ' online • updated ' + ago((Date.now() - lastUpdate)/1000);
+  document.getElementById('sheetsub').textContent = team.filter(match).length + ' people';
+}
+function renderCards(scroll){
+  var list = team.filter(match);
+  var box = document.getElementById('cards');
+  document.getElementById('empty').style.display = list.length ? 'none' : 'block';
+  box.innerHTML = list.map(function(e){
+    var st = statusText(e);
+    return '<div class="card' + (e.id === selected ? ' sel' : '') + '" data-id="' + e.id + '">' +
+      '<div class="crow">' + photoHtml(e, 'av') + '<div style="min-width:0;flex:1"><div class="cname">' + esc(e.name) + '</div><div class="crole">' + esc(e.role || '') + '</div></div></div>' +
+      '<span class="pill ' + st.cls + '">' + esc(st.t) + '</span>' +
+      '<div class="stats">' +
+        '<div class="stat"><b>' + (e.battery >= 0 ? e.battery + '%' : '–') + '</b><span>Battery</span></div>' +
+        '<div class="stat"><b>' + (e.km_today ? (+e.km_today).toFixed(1) : '0') + ' km</b><span>Today</span></div>' +
+        '<div class="stat"><b>' + (e.online ? ago(age(e)) : '–') + '</b><span>Last ping</span></div>' +
+      '</div></div>';
+  }).join('');
+  Array.prototype.forEach.call(box.querySelectorAll('.card'), function(c){
+    c.onclick = function(){ var id = +c.getAttribute('data-id'); select(id === selected ? 0 : id, true); };
+  });
+  if (scroll && selected) { var el = box.querySelector('.card.sel'); if (el) el.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'}); }
+  placeFit();
+}
+var trailCount = 0;
+function renderDetail(n){
+  if (typeof n === 'number') trailCount = n;
+  var d = document.getElementById('detail');
+  var e = team.filter(function(x){ return x.id === selected; })[0];
+  if (!e) { d.className = ''; d.innerHTML = ''; placeFit(); return; }
+  var dist = e.office_dist_m ? (e.office_dist_m >= 1000 ? (e.office_dist_m/1000).toFixed(1) + ' km' : Math.round(e.office_dist_m) + ' m') : '–';
+  d.className = 'show';
+  d.innerHTML = '<div class="dgrid">' +
+    '<div class="dbox"><span>FIRST IN</span><b>' + esc(e.first_in || '–') + '</b></div>' +
+    '<div class="dbox"><span>LAST OUT</span><b>' + esc(e.last_out || '–') + '</b></div>' +
+    '<div class="dbox"><span>FROM OFFICE</span><b>' + (e.inside_office ? 'Inside' : dist) + '</b></div>' +
+    '<div class="dbox"><span>NETWORK</span><b>' + esc(e.network || '–') + '</b></div>' +
+    '<div class="dbox"><span>PHONE</span><b>' + esc(e.device || '–') + '</b></div>' +
+    '<div class="dbox"><span>ROUTE TODAY</span><b>' + (trailCount > 1 ? trailCount + ' points' : 'No route yet') + '</b></div>' +
+    '</div>';
+  placeFit();
+}
+init();
+</script>
+</body>
+</html>
