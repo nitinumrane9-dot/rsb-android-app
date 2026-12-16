@@ -115,7 +115,11 @@ class CheckInActivity : RsbActivity() {
         setContentView(root)
 
         val c = card(20, Color.WHITE, 26)
-        c.addView(txt(if (kind == "IN") "📸  Good morning!" else "📸  Going home?", 22f, C.TEXT, BOLD).apply { gravity = Gravity.CENTER })
+        val first = session.getEmpName().trim().split(" ").firstOrNull { it.isNotBlank() } ?: ""
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val hello = if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"
+        val who = if (first.isNotEmpty()) ", $first" else ""
+        c.addView(txt(if (kind == "IN") "📸  $hello$who!" else "📸  Going home$who?", 22f, C.TEXT, BOLD).apply { gravity = Gravity.CENTER })
         c.addView(txt(if (kind == "IN") "Take a selfie to start your day. The app checks your photo and location. Until you check in, leads and calls stay locked."
                       else "Take a selfie to end your day. Your work time is counted until this check-out.",
             13f, C.MUTED, REGULAR).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(14)) })
