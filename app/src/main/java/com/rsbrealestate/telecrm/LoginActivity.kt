@@ -60,6 +60,11 @@ class LoginActivity : RsbActivity() {
 
         val btn = pillBtn("Sign in", C.NAVY, Color.WHITE, R.drawable.ic_chevron, 54)
         col.addView(btn, lpMW(0, 12, this))
+        col.addView(txt("Forgot password?", 13f, C.BLUE, BOLD).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, dp(10))
+            setOnClickListener { forgotDialog(userBox.second.text.toString().trim()) }
+        }, lpMW(0, 4, this))
         col.addView(status, lpMW(0, 16, this))
 
         val note = card(14, Color.WHITE, 20).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -90,7 +95,11 @@ class LoginActivity : RsbActivity() {
                             user.optInt("id", 0), user.optBoolean("is_admin", false), user.optString("name", u),
                             user.optString("role", "Presales"), user.optString("virtual_line", ""), user.optString("photo_url", ""), token
                         )
-                        goNext()
+                        session.setMustChangePw(user.optBoolean("must_change_pw", false))
+                        if (session.mustChangePw()) {
+                            startActivity(Intent(this@LoginActivity, PasswordActivity::class.java).putExtra("forced", true))
+                            finish()
+                        } else goNext()
                     } else {
                         btn.isEnabled = true
                         (btn.getChildAt(btn.childCount - 1) as? TextView)?.text = "Sign in"
@@ -103,6 +112,32 @@ class LoginActivity : RsbActivity() {
         passBox.second.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) { doLogin(); true } else false
         }
+    }
+
+    /** Employee: username + registered mobile -> Admin gets an alert and gives a one-time password. */
+    private fun forgotDialog(prefill: String) {
+        val box = vbox().apply { setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(txt("Enter your username and the mobile number registered with the company. Admin will give you a new password.", 13f, C.MUTED, REGULAR))
+        val u = EditText(this).apply { hint = "Username"; setText(prefill); isSingleLine = true; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS }
+        val m = EditText(this).apply { hint = "Registered mobile number"; isSingleLine = true; inputType = InputType.TYPE_CLASS_PHONE }
+        box.addView(u, lpMW(10, 0, this)); box.addView(m, lpMW(4, 0, this))
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Forgot password")
+            .setView(box)
+            .setPositiveButton("Send to Admin") { _, _ ->
+                val un = u.text.toString().trim(); val mo = m.text.toString().trim()
+                if (un.isEmpty() || mo.length < 10) { Toast.makeText(this, "Enter username and 10 digit mobile", Toast.LENGTH_LONG).show(); return@setPositiveButton }
+                lifecycleScope.launch {
+                    val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "forgot_password").put("username", un).put("mobile", mo))
+                    android.app.AlertDialog.Builder(this@LoginActivity).setTitle("Forgot password")
+                        .setMessage(res.optString("message", "Please try again."))
+                        .setPositiveButton("OK", null).show()
+                }
+            }
+            .setNeutralButton("I am Admin") { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(ApiClient.BASE + "/rsb_password_center.php?page=forgot&who=admin"))) } catch (e: Exception) { }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun field(label: String, hint: String, password: Boolean): Pair<LinearLayout, EditText> {

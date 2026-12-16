@@ -194,6 +194,7 @@ object RsbNotify {
             "GPS_ALERT" -> Intent(ctx, LiveMapActivity::class.java)
             "TEAM" -> Intent(ctx, TeamChatActivity::class.java)
             "ASSIGN", "VISIT" -> if (item.optInt("lead_id", 0) > 0) Intent(ctx, LeadDetailActivity::class.java).putExtra("lead_id", item.optInt("lead_id")) else Intent(ctx, NotificationsActivity::class.java)
+            "HR" -> { val s = SessionManager(ctx); if (s.isAdmin() || s.isHr()) Intent(ctx, HrActivity::class.java).putExtra("tab", HrUi.tabFor(item.optString("title"))) else Intent(ctx, MyHrActivity::class.java) }
             else -> Intent(ctx, NotificationsActivity::class.java)
         }
         val key = item.optString("key", type + item.optLong("ts"))

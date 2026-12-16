@@ -51,6 +51,7 @@ object ApiClient {
             conn.disconnect()
             val json = JSONObject(text.trim().ifEmpty { "{}" })
             if (json.optString("code") == "login_required" && body.optString("sub") != "login") loginExpired = true
+            if (json.optString("code") == "checkin_required") { CheckIn.serverSaysRequired = true; appCtx?.let { CheckIn.clear(it) } }
             if (json.optString("code") == "update_required") updateUrl = json.optString("apk_url", "$BASE/rsb_app/RSB_CRM.apk")
             json
         } catch (e: Exception) {

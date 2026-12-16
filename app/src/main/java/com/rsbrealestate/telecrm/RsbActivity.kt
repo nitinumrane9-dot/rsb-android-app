@@ -31,11 +31,30 @@ open class RsbActivity : AppCompatActivity() {
         // Old app version: the server refuses it -> must install the new APK
         val upd = ApiClient.updateUrl
         if (upd.isNotEmpty()) { showUpdateLock(upd); return }
+        // One-time password from Admin -> set own password first
+        if (this !is LoginActivity && this !is PasswordActivity) {
+            val s0 = SessionManager(this)
+            if (s0.isLoggedIn() && s0.mustChangePw()) {
+                startActivity(Intent(this, PasswordActivity::class.java).putExtra("forced", true))
+                finish()
+                return
+            }
+        }
         // Employees: every screen locks if a required permission was switched off
-        if (this !is LoginActivity && this !is PermissionGateActivity && this !is DashboardActivity && this !is NewLeadAlertActivity) {
+        if (this !is LoginActivity && this !is PermissionGateActivity && this !is DashboardActivity && this !is NewLeadAlertActivity && this !is PasswordActivity) {
             val s = SessionManager(this)
             if (s.isLoggedIn() && s.isEmployee() && !PermissionGateActivity.allRequiredOk(this)) {
                 startActivity(Intent(this, PermissionGateActivity::class.java))
+                finish()
+                return
+            }
+        }
+        // [v10.13] Employees and HR: photo check-in first, then the rest of the app
+        if (!CheckIn.exempt(this)) {
+            val s2 = SessionManager(this)
+            if (s2.isLoggedIn() && s2.isEmployee() && !ApiClient.loginExpired && (CheckIn.serverSaysRequired || !CheckIn.okToday(this))) {
+                CheckIn.serverSaysRequired = false
+                startActivity(Intent(this, CheckInActivity::class.java))
                 finish()
                 return
             }

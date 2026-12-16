@@ -28,6 +28,7 @@ class WhatsAppChatActivity : RsbActivity() {
     private var kits = JSONArray()
     private var poll: Job? = null
     private var lastMsgCount = -1
+    private var lastSig = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -221,8 +222,12 @@ class WhatsAppChatActivity : RsbActivity() {
             }
             subTitle.text = lead.optString("masked_phone") + "  •  " + lead.optString("project_name")
             val msgs = res.optJSONArray("messages") ?: JSONArray()
-            if (msgs.length() == lastMsgCount) return@launch
+            // redraw also when a tick changes (sent -> delivered -> read) or a message is deleted
+            val sig = StringBuilder()
+            for (i in 0 until msgs.length()) { val q = msgs.getJSONObject(i); sig.append(q.optInt("id")).append(q.optString("tick")).append(q.optBoolean("is_deleted")).append(',') }
+            if (msgs.length() == lastMsgCount && sig.toString() == lastSig) return@launch
             lastMsgCount = msgs.length()
+            lastSig = sig.toString()
             msgList.removeAllViews()
             if (msgs.length() == 0) {
                 msgList.addView(txt("No messages yet. Say hello!", 12f, C.MUTED, MEDIUM).apply {
@@ -263,16 +268,74 @@ class WhatsAppChatActivity : RsbActivity() {
         if (out && session.isAdmin() && m.optString("emp_name").isNotEmpty()) {
             b.addView(txt(m.optString("emp_name"), 11f, C.GOLD, BOLD, 1).apply { setPadding(0, 0, 0, dp(4)) })
         }
-        b.addView(txt(m.optString("message_text"), 14f, if (out) Color.WHITE else C.TEXT, REGULAR).apply {
-            setLineSpacing(0f, 1.12f)
-            setTextIsSelectable(true)
-        })
-        b.addView(txt(m.optString("time_ist").substringAfter(", "), 10f, if (out) Color.parseColor("#AEB5CC") else C.HINT, MEDIUM).apply {
+        val deleted = m.optBoolean("is_deleted")
+        if (deleted) {
+            // Employees see only this line. Admin still sees the old text (crossed out) to catch number leaks.
+            if (m.optString("message_text").isNotEmpty()) {
+                b.addView(txt(m.optString("message_text"), 14f, if (out) Color.parseColor("#8E95AD") else C.HINT, REGULAR).apply {
+                    paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
+                })
+            }
+            b.addView(txt("🚫 This message was deleted" + (if (m.optString("message_text").isNotEmpty()) "\n" + m.optString("deleted_note") else ""),
+                13f, if (out) Color.parseColor("#C9CEDD") else C.MUTED, MEDIUM).apply { setTypeface(typeface, android.graphics.Typeface.ITALIC) })
+        } else {
+            b.addView(txt(m.optString("message_text"), 14f, if (out) Color.WHITE else C.TEXT, REGULAR).apply {
+                setLineSpacing(0f, 1.12f)
+                if (m.optBoolean("can_delete")) {
+                    // long press -> Copy / Delete for everyone
+                    setOnLongClickListener { msgOptions(m); true }
+                } else setTextIsSelectable(true)
+            })
+        }
+        // WhatsApp ticks: 🕓 sending, ✓ sent, ✓✓ delivered, blue ✓✓ read, ⚠ not sent
+        val t = if (out && !deleted) m.optString("tick") else ""
+        val time = m.optString("time_ist").substringAfter(", ")
+        val tickTxt = when (t) {
+            "READ" -> "  ✓✓"; "DELIVERED" -> "  ✓✓"; "SENT" -> "  ✓"; "PENDING" -> "  🕓"; "FAILED" -> "  ⚠ Not sent"; else -> ""
+        }
+        val meta = android.text.SpannableString(time + tickTxt)
+        if (tickTxt.isNotEmpty()) {
+            val col = when (t) { "READ" -> Color.parseColor("#53BDEB"); "FAILED" -> Color.parseColor("#FF8A80"); else -> Color.parseColor("#AEB5CC") }
+            meta.setSpan(android.text.style.ForegroundColorSpan(col), time.length, meta.length, 0)
+            meta.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), time.length, meta.length, 0)
+        }
+        b.addView(txt("", 10f, if (out) Color.parseColor("#AEB5CC") else C.HINT, MEDIUM).apply {
+            text = meta
             gravity = Gravity.END
             setPadding(0, dp(5), 0, 0)
         }, lpMW(ctx = this))
+        if (m.optBoolean("can_delete")) {
+            b.setOnLongClickListener { msgOptions(m); true }
+        }
         wrap.addView(b)
         return wrap
+    }
+
+    private fun msgOptions(m: JSONObject) {
+        AlertDialog.Builder(this)
+            .setItems(arrayOf("Copy text", "Delete for everyone")) { _, w ->
+                if (w == 0) {
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("message", m.optString("message_text")))
+                    Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+                } else confirmDelete(m.optInt("id"))
+            }.show()
+    }
+
+    /** Delete for everyone: removed from the CRM for all staff (WhatsApp does not let any business app remove it from the client's phone). */
+    private fun confirmDelete(msgId: Int) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete for everyone?")
+            .setMessage("This message will be removed from the CRM for every employee.\n\nNote: WhatsApp does not allow any business app to remove a message from the client's phone.")
+            .setPositiveButton("Delete") { _, _ ->
+                lifecycleScope.launch {
+                    val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "wa_delete").put("message_id", msgId))
+                    Toast.makeText(this@WhatsAppChatActivity, res.optString("message", "Done"), Toast.LENGTH_SHORT).show()
+                    lastMsgCount = -1
+                    loadChat()
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 
     private fun pickKit() {

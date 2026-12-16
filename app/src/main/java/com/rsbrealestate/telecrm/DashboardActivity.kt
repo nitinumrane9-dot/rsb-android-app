@@ -66,6 +66,7 @@ class DashboardActivity : RsbActivity() {
         super.onCreate(savedInstanceState)
         session = SessionManager(this)
         if (!session.isLoggedIn()) { goLogin(); return }
+        if (session.isHr()) { startActivity(Intent(this, HrActivity::class.java)); finish(); return } // HR has no leads
         tab = intent.getStringExtra("tab") ?: RsbNav.HOME
 
         drawer = DrawerLayout(this)
@@ -91,6 +92,42 @@ class DashboardActivity : RsbActivity() {
             }
         })
         showTab(tab)
+        if (session.isEmployee()) loadAwardLine()
+    }
+
+    // [v10.11] daily coach: last call timer, calls left, streak, incentive (refreshed with the home screen)
+    private var coachData: JSONObject? = null
+    private var coachAt = 0L
+    private fun loadCoach() {
+        if (System.currentTimeMillis() - coachAt < 50_000) return
+        coachAt = System.currentTimeMillis()
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "hr_coach"))
+            if (res.optString("status") != "success") return@launch
+            coachData = res
+            if (tab == RsbNav.HOME && loaded) render()
+        }
+    }
+
+    // Employee of the week on the home screen (loaded once)
+    private var awardLine = ""
+    private fun loadAwardLine() {
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "hr_awards"))
+            val arr = res.optJSONArray("awards") ?: return@launch
+            for (i in 0 until arr.length()) {
+                val a = arr.optJSONObject(i) ?: continue
+                if (a.optString("type") != "WEEK") continue
+                val w = a.optJSONObject("winner")
+                val lead = a.optJSONArray("leaders")?.optJSONObject(0)
+                awardLine = when {
+                    w != null -> "Employee of the week: " + w.optString("emp_name")
+                    lead != null -> "Leading this week: " + lead.optString("emp_name")
+                    else -> ""
+                }
+            }
+            if (awardLine.isNotEmpty() && tab == RsbNav.HOME && loaded) render()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -116,6 +153,7 @@ class DashboardActivity : RsbActivity() {
         refreshJob = lifecycleScope.launch {
             while (isActive) {
                 loadData()
+                if (session.isEmployee()) loadCoach()
                 delay(60000)
             }
         }
@@ -249,6 +287,25 @@ class DashboardActivity : RsbActivity() {
         })
         prof.addView(pc, lpWeight(this))
         body.addView(prof, lpMW(0, 14, this))
+
+        coachData?.let { cd ->
+            body.addView(HrCoach.card(this, cd, true).apply {
+                isClickable = true
+                setOnClickListener { startActivity(Intent(this@DashboardActivity, MyHrActivity::class.java)) }
+            }, lpMW(0, 14, this))
+        }
+
+        // [v10.10 HR] targets, leave, warnings, awards
+        val hrCard = card(16, C.BUTTER, 26).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true }
+        hrCard.addView(circleBtn(R.drawable.ic_flag, C.NAVY, C.GOLD, 46, 22))
+        hrCard.addView(vbox().apply {
+            setPadding(dp(12), 0, dp(8), 0)
+            addView(txt("🏆 Goals, leave & awards", 15f, C.TEXT, BOLD, 1))
+            addView(txt(awardLine.ifEmpty { "My targets, leave request, HR notes" }, 12f, C.MUTED, MEDIUM, 1).apply { setPadding(0, dp(3), 0, 0) })
+        }, lpWeight(this))
+        hrCard.addView(icon(R.drawable.ic_chevron, C.MUTED, 20))
+        hrCard.setOnClickListener { startActivity(Intent(this, MyHrActivity::class.java)) }
+        body.addView(hrCard, lpMW(0, 14, this))
 
         val act = card(18, C.NAVY, 26)
         act.addView(hbox().apply {
@@ -689,6 +746,15 @@ class DashboardActivity : RsbActivity() {
         item(RsbNav.LEADS, R.drawable.ic_group, if (session.isAdmin()) "All leads" else "My leads") { showTab(RsbNav.LEADS) }
         item(RsbNav.CALLS, R.drawable.ic_call, "Calls") { showTab(RsbNav.CALLS) }
         item("", R.drawable.ic_add, "Add a lead") { showTab(RsbNav.LEADS); addLeadDialog() }
+        item("", R.drawable.ic_history, "Daily work report", if (session.isAdmin()) "Employee-wise, any date" else "Calls, visits, follow-ups") {
+            startActivity(Intent(this, DailyReportActivity::class.java))
+        }
+        if (session.isAdmin()) {
+            item("", R.drawable.ic_flag, "HR panel", "Performance, leave, warnings, targets") { startActivity(Intent(this, HrActivity::class.java)) }
+        } else {
+            item("", R.drawable.ic_flag, "Goals, leave & awards", "Targets, ask for leave, HR notes") { startActivity(Intent(this, MyHrActivity::class.java)) }
+            item("", R.drawable.ic_camera, "Check out (photo)", "End your day before going home") { startActivity(Intent(this, CheckInActivity::class.java).putExtra("kind", "OUT")) }
+        }
         group("Messages")
         item("", R.drawable.ic_bell, "Notifications", "All alerts, newest first") { RsbNav.go(this, RsbNav.ALERTS) }
         item("", R.drawable.ic_chat, "WhatsApp chats", "Clients you chatted with") { RsbNav.go(this, RsbNav.CHATS) }
@@ -713,6 +779,15 @@ class DashboardActivity : RsbActivity() {
             group("Phone")
             item("", R.drawable.ic_shield, "Phone setup", "Location, battery, alerts") {
                 startActivity(Intent(this, PermissionGateActivity::class.java))
+            }
+        }
+        group("Account")
+        item("", R.drawable.ic_shield, "Change password", "Set your own secret password") {
+            startActivity(Intent(this, PasswordActivity::class.java))
+        }
+        if (session.isAdmin()) {
+            item("", R.drawable.ic_person, "Password requests", "Staff who forgot the password") {
+                startActivity(Intent(this, PasswordActivity::class.java).putExtra("mode", "requests"))
             }
         }
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))

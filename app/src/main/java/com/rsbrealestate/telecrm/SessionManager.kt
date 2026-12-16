@@ -29,6 +29,8 @@ class SessionManager(context: Context) {
     fun getEmpId(): Int = prefs.getInt("emp_id", 0)
     fun isAdmin(): Boolean = prefs.getBoolean("is_admin", false)
     fun isEmployee(): Boolean = isLoggedIn() && !isAdmin() && getEmpId() > 0
+    /** HR staff: no leads, only the HR panel. */
+    fun isHr(): Boolean = isEmployee() && HrUi.isHrRole(getEmpRole())
     fun getEmpName(): String = prefs.getString("emp_name", "Advisor") ?: "Advisor"
     fun getEmpRole(): String = prefs.getString("emp_role", "Presales") ?: "Presales"
     fun getVirtualLine(): String = prefs.getString("virtual_line", "") ?: ""
@@ -65,6 +67,10 @@ class SessionManager(context: Context) {
     }
     @Synchronized fun getQueue(): JSONArray = try { JSONArray(prefs.getString("loc_queue", "[]") ?: "[]") } catch (e: Exception) { JSONArray() }
     @Synchronized fun clearQueue() { prefs.edit().putString("loc_queue", "[]").apply() }
+
+    /** Admin gave a one-time password -> the employee must set an own password before using the app. */
+    fun mustChangePw(): Boolean = prefs.getBoolean("must_change_pw", false)
+    fun setMustChangePw(v: Boolean) { prefs.edit().putBoolean("must_change_pw", v).apply() }
 
     fun isAutostartConfirmed(): Boolean = prefs.getBoolean("autostart_ok", false)
     fun setAutostartConfirmed() { prefs.edit().putBoolean("autostart_ok", true).apply() }
