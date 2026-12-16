@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
- * [v10.13] HR (and employees): opens an HR web page inside the app (Salary & birthdays, Monthly review,
+ * v10.13: HR (and employees): opens an HR web page inside the app (Salary & birthdays, Monthly review,
  * Documents, HR settings ...). The server gives a one-time link, so there is no second sign-in.
  */
 class HrWebActivity : RsbActivity() {
