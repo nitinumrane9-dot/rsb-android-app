@@ -265,7 +265,7 @@ class WhatsAppChatActivity : RsbActivity() {
             background = if (out) roundBg(C.NAVY, 20) else roundBg(Color.WHITE, 20)
             setPadding(dp(14), dp(10), dp(14), dp(8))
         }
-        if (out && session.isAdmin() && m.optString("emp_name").isNotEmpty()) {
+        if (out && m.optString("emp_name").isNotEmpty() && (session.isAdmin() || m.optInt("emp_id") != session.getEmpId())) { // v10.13: who sent it (earlier employee)
             b.addView(txt(m.optString("emp_name"), 11f, C.GOLD, BOLD, 1).apply { setPadding(0, 0, 0, dp(4)) })
         }
         val deleted = m.optBoolean("is_deleted")
