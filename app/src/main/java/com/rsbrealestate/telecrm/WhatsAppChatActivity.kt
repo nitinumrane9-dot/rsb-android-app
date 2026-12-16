@@ -299,6 +299,8 @@ class WhatsAppChatActivity : RsbActivity() {
             meta.setSpan(android.text.style.ForegroundColorSpan(col), time.length, meta.length, 0)
             meta.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), time.length, meta.length, 0)
         }
+        val why = if (t == "FAILED") m.optString("fail_reason") else ""
+        if (why.isNotEmpty() && why != "null") b.addView(txt(why, 11f, Color.parseColor("#FFB4AB"), MEDIUM).apply { setPadding(0, dp(6), 0, 0) })
         b.addView(txt("", 10f, if (out) Color.parseColor("#AEB5CC") else C.HINT, MEDIUM).apply {
             text = meta
             gravity = Gravity.END
