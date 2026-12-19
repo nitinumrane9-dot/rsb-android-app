@@ -565,9 +565,29 @@ class DashboardActivity : RsbActivity() {
         top.addView(circleBtn(R.drawable.ic_add, C.NAVY, Color.WHITE, 48, 22, "Add lead").apply { setOnClickListener { addLeadDialog() } })
         body.addView(top, lpMW(0, 12, this))
 
+        // Stage tabs: Fresh + Ongoing + Not Interested = All (same rule as the website)
+        if (leadFilter == "New") leadFilter = "Fresh"
+        if (leadFilter == "Not interested") leadFilter = "Not Interested"
+        val cnt = HashMap<String, Int>()
+        for (i in 0 until leads.length()) { val k = leadStage(leads.getJSONObject(i)); cnt[k] = (cnt[k] ?: 0) + 1 }
+        val tabs = hbox()
+        listOf("Fresh", "Ongoing", "Not Interested", "All").forEach { k ->
+            val n = if (k == "All") leads.length() else (cnt[k] ?: 0)
+            val on = k == leadFilter
+            tabs.addView(vbox().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(14), dp(8), dp(14), 0)
+                isClickable = true
+                setOnClickListener { leadFilter = k; render() }
+                addView(txt("$k ($n)", 13f, if (on) C.NAVY else C.MUTED, if (on) BOLD else MEDIUM))
+                addView(View(this@DashboardActivity).apply { setBackgroundColor(if (on) C.NAVY else Color.TRANSPARENT) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3)).apply { topMargin = dp(8) })
+            })
+        }
+        body.addView(hScroll(tabs), lpMW(0, 8, this))
         val chips = hbox()
-        listOf("All", "New", "Due today", "Overdue", "Hot", "Site visit", "Not interested").forEach { f ->
-            chips.addView(chip(f, f == leadFilter).apply { setOnClickListener { leadFilter = f; render() } })
+        listOf("Due today", "Overdue", "Hot", "Site visit").forEach { f ->
+            chips.addView(chip(f, f == leadFilter).apply { setOnClickListener { leadFilter = if (leadFilter == f) "All" else f; render() } })
             chips.addView(spacer(8, 1))
         }
         body.addView(hScroll(chips), lpMW(0, 12, this))
@@ -575,6 +595,13 @@ class DashboardActivity : RsbActivity() {
         leadList = ll
         body.addView(ll)
         renderLeadList()
+    }
+
+    private fun leadStage(l: JSONObject): String {
+        val st = cleanStatus(l.optString("status")).lowercase()
+        if (st.isEmpty() || st == "new lead" || st == "new") return "Fresh"
+        if (st.contains("not interested") || st.contains("lost") || st.contains("invalid") || st.contains("wrong number") || st.contains("junk")) return "Not Interested"
+        return "Ongoing"
     }
 
     private fun renderLeadList() {
@@ -589,6 +616,7 @@ class DashboardActivity : RsbActivity() {
             val st = cleanStatus(l.optString("status")).lowercase()
             val f = l.optString("followup_date")
             val ok = when (leadFilter) {
+                "Fresh", "Ongoing", "Not Interested" -> leadStage(l) == leadFilter
                 "New" -> st.contains("new")
                 "Due today" -> f == today
                 "Overdue" -> f.isNotEmpty() && f < today && !st.contains("not interested") && !st.contains("booked")
