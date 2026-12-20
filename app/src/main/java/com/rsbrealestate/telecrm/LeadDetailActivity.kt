@@ -135,6 +135,7 @@ class LeadDetailActivity : RsbActivity() {
         )
         if (session.isAdmin()) info.add(Triple("Owner", lead.optString("owner_name"), Color.WHITE))
         if (lead.optString("created_ist").isNotEmpty()) info.add(Triple("Came on", lead.optString("created_ist"), Color.WHITE))
+        if (lead.optString("assigned_ist").isNotEmpty()) info.add(Triple(if (session.isAdmin()) "Assigned" else "Given to you", lead.optString("assigned_ist") + (if (lead.optString("assigned_by").isNotEmpty()) " · by " + lead.optString("assigned_by") else ""), Color.WHITE))
         info.chunked(2).forEach { pair ->
             val row = hbox()
             pair.forEachIndexed { i, (l, v, bg) ->

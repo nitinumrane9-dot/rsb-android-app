@@ -517,6 +517,14 @@ class DashboardActivity : RsbActivity() {
         if (f.isNotEmpty()) bottom.add("Follow-up: " + niceDate(f) + (if (l.optString("followup_time").isNotEmpty()) ", " + l.optString("followup_time") else ""))
         if (session.isAdmin()) bottom.add("Owner: " + l.optString("owner_name"))
         if (bottom.isNotEmpty()) c.addView(txt(bottom.joinToString("   "), 11f, C.NAVY, MEDIUM, 1).apply { setPadding(dp(2), dp(6), 0, 0) })
+        // When the lead came in, and when it was given to the employee (if later)
+        val came = l.optString("created_ist")
+        val given = l.optString("assigned_ist")
+        if (came.isNotEmpty()) c.addView(txt("Lead came: $came", 11f, C.MUTED, MEDIUM, 1).apply { setPadding(dp(2), dp(6), 0, 0) })
+        if (given.isNotEmpty()) {
+            val by = l.optString("assigned_by")
+            c.addView(txt((if (session.isAdmin()) "Assigned: " else "Given to you: ") + given + (if (by.isNotEmpty()) " · by $by" else ""), 11f, C.NAVY, BOLD, 1).apply { setPadding(dp(2), dp(2), 0, 0) })
+        }
         c.setOnClickListener { openLead(l) }
         return c
     }
