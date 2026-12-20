@@ -45,6 +45,7 @@ class HrActivity : RsbActivity() {
         "notes" to "Warnings & praise", "goals" to "Targets", "att" to "Attendance", "gap" to "Call gaps", "pay" to "Payroll & incentive",
         "inc" to "Fair increment", "board" to "Notice & holidays", "exit" to "Resignations", "cmp" to "Complaint box")
     private val webSections = listOf(
+        Triple("Add new employee", "rsb_hr_panel.php?t=addemp", R.drawable.ic_add),
         Triple("Salary, week off & birthdays", "rsb_hr_panel.php?t=people", R.drawable.ic_person),
         Triple("Project sites (check-in)", "rsb_hr_panel.php?t=checkin", R.drawable.ic_place),
         Triple("Monthly review", "rsb_hr_panel.php?t=reviews", R.drawable.ic_check),

@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.Locale
 
-/** [v10.17] Isha speaks in the person's language with an Indian voice (English / Hindi / Marathi). Screen text stays English. */
+// v10.17: Isha speaks in the person's language with an Indian voice (English / Hindi / Marathi). Screen text stays English.
 object Isha {
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -65,7 +65,7 @@ object Isha {
 
     fun stop() { try { tts?.stop() } catch (e: Exception) { } }
 
-    /** Once each time the app is opened: "Hey Aamin, I am Isha ..." */
+    // Once each time the app is opened: "Hey Aamin, I am Isha ..."
     private var greetedAt = 0L
     fun greetOnOpen(act: RsbActivity) {
         val now = System.currentTimeMillis()
