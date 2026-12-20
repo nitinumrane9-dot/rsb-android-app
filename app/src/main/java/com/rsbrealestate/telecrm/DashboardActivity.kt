@@ -97,6 +97,7 @@ class DashboardActivity : RsbActivity() {
 
     // [v10.11] daily coach: last call timer, calls left, streak, incentive (refreshed with the home screen)
     private var coachData: JSONObject? = null
+    private var daily: JSONObject? = null   // [v10.17] yesterday's report, team stars, today's pending work
     private var coachAt = 0L
     private fun loadCoach() {
         if (System.currentTimeMillis() - coachAt < 50_000) return
@@ -233,6 +234,7 @@ class DashboardActivity : RsbActivity() {
         val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "dashboard"))
         if (res.optString("status") == "success") {
             stats = res.optJSONObject("stats") ?: JSONObject()
+            daily = res.optJSONObject("daily")
             leads = res.optJSONArray("leads") ?: JSONArray()
             employees = res.optJSONArray("employees") ?: JSONArray()
             val photo = res.optString("emp_photo", "")
@@ -288,6 +290,10 @@ class DashboardActivity : RsbActivity() {
         prof.addView(pc, lpWeight(this))
         body.addView(prof, lpMW(0, 14, this))
 
+        addIshaCard()
+        daily?.let { d -> addDailyCards(d, false); maybeMorningReport(d) }
+        Isha.greetOnOpen(this)
+
         coachData?.let { cd ->
             body.addView(HrCoach.card(this, cd, true).apply {
                 isClickable = true
@@ -333,6 +339,107 @@ class DashboardActivity : RsbActivity() {
         for (i in 0 until minOf(5, leads.length())) body.addView(leadCard(leads.getJSONObject(i)), lpMW(0, 10, this))
     }
 
+    // [v10.17] yesterday's report + team stars + today's pending work (pending stays until the lead is updated)
+    private fun addDailyCards(d: JSONObject, admin: Boolean) {
+        val me = d.optJSONObject("me")
+        if (!admin && me != null && me.optBoolean("has")) {
+            val v = me.optString("verdict")
+            val bg = when (v) { "great" -> Color.parseColor("#047857"); "ok" -> Color.parseColor("#1D4ED8"); else -> Color.parseColor("#C2410C") }
+            val rc = card(16, bg, 26)
+            rc.addView(txt("YOUR REPORT · " + me.optString("label").uppercase(Locale.US), 11f, Color.parseColor("#E5E7EB"), BOLD))
+            rc.addView(txt((if (v == "great") "🎉 " else if (v == "ok") "👍 " else "💪 ") + me.optString("message"), 15f, Color.WHITE, BOLD).apply { setPadding(0, dp(6), 0, dp(6)) })
+            rc.addView(txt("📞 ${me.optInt("calls")} calls (${me.optInt("connected")} connected) · ⏱ ${me.optString("talk")} · 🏠 ${me.optInt("visits")} visits · ✅ ${me.optInt("bookings")} bookings", 12f, Color.parseColor("#F3F4F6"), MEDIUM))
+            val tips = me.optJSONArray("tips")
+            if (tips != null) for (i in 0 until tips.length()) rc.addView(txt("• " + tips.optString(i), 12f, Color.WHITE, MEDIUM).apply { setPadding(0, dp(4), 0, 0) })
+            body.addView(rc, lpMW(0, 14, this))
+        }
+        val sp = d.optJSONObject("speed")
+        if (!admin && sp != null && sp.optInt("total") > 0) {
+            val late = sp.optBoolean("late")
+            val sc0 = card(14, if (late) Color.parseColor("#FFFBEB") else Color.parseColor("#ECFDF5"), 26)
+            sc0.addView(txt("⚡ " + sp.optString("ratio_text"), 12f, if (late) Color.parseColor("#92400E") else Color.parseColor("#065F46"), BOLD))
+            if (sp.optString("message").isNotEmpty()) sc0.addView(txt(sp.optString("message"), 13f, C.TEXT, MEDIUM).apply { setPadding(0, dp(6), 0, 0) })
+            body.addView(sc0, lpMW(0, 14, this))
+        }
+        val st = d.optJSONObject("stars")
+        if (st != null) {
+            val lines = mutableListOf<String>()
+            val bk = st.optJSONArray("bookings")
+            if (bk != null) for (i in 0 until bk.length()) { val b = bk.getJSONObject(i); lines.add("🎉 " + b.optString("name") + " got " + b.optInt("count") + " booking" + (if (b.optInt("count") > 1) "s" else "") + " on " + st.optString("label")) }
+            val ss = st.optJSONArray("stars")
+            val medals = listOf("🥇", "🥈", "🥉")
+            if (ss != null) for (i in 0 until ss.length()) { val x = ss.getJSONObject(i); lines.add(medals.getOrElse(i) { "⭐" } + " " + x.optString("name") + " · " + x.optString("why")) }
+            st.optJSONObject("week_star")?.let { w -> lines.add("🏆 Employee of the week: " + w.optString("name")) }
+            if (lines.isNotEmpty()) {
+                val sc = card(16, Color.parseColor("#FFFBEB"), 26)
+                sc.addView(txt("🌟 TEAM STARS", 12f, Color.parseColor("#B45309"), BOLD))
+                lines.forEach { sc.addView(txt(it, 13f, C.TEXT, MEDIUM).apply { setPadding(0, dp(6), 0, 0) }) }
+                body.addView(sc, lpMW(0, 14, this))
+            }
+        }
+        val p = d.optJSONObject("pending") ?: return
+        val total = p.optInt("visit_count") + p.optInt("followup_count")
+        if (admin || total <= 0) return
+        val pc = card(14, Color.parseColor("#FFF1F2"), 26)
+        val late = p.optInt("late_count")
+        pc.addView(txt("⏰ Today's work: $total pending" + (if (late > 0) " · $late missed" else ""), 15f, Color.parseColor("#9F1239"), BOLD))
+        pc.addView(txt("Stays here until you update the lead", 11f, Color.parseColor("#BE123C"), MEDIUM).apply { setPadding(0, dp(2), 0, dp(6)) })
+        val items = mutableListOf<JSONObject>()
+        p.optJSONArray("visits")?.let { a -> for (i in 0 until a.length()) items.add(a.getJSONObject(i)) }
+        p.optJSONArray("followups")?.let { a -> for (i in 0 until a.length()) items.add(a.getJSONObject(i)) }
+        items.take(8).forEach { x ->
+            val isVisit = x.optString("kind") == "visit"
+            val row = hbox().apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = roundBg(Color.WHITE, 16); isClickable = true }
+            row.addView(txt((if (isVisit) "🏠 Site visit · " else "📞 Follow-up · ") + x.optString("client"), 13f, C.TEXT, BOLD, 1), lpWeight(this))
+            row.addView(txt(x.optString("when"), 11f, if (x.optBoolean("late")) C.RED else Color.parseColor("#B45309"), BOLD, 1))
+            val lid = x.optInt("lead_id")
+            row.setOnClickListener {
+                if (isVisit) startActivity(Intent(this, HrWebActivity::class.java).putExtra("path", "rsb_visit_complete.php").putExtra("title", "Site visits"))
+                else startActivity(Intent(this, LeadDetailActivity::class.java).putExtra("lead_id", lid))
+            }
+            pc.addView(row, lpMW(0, 6, this))
+        }
+        if (items.size > 8 || total > items.size) pc.addView(txt("+ ${total - minOf(8, items.size)} more · open Leads → Overdue", 12f, Color.parseColor("#9F1239"), BOLD).apply { setPadding(dp(4), dp(4), 0, 0) })
+        body.addView(pc, lpMW(0, 14, this))
+    }
+
+    private fun addIshaCard() {
+        val ic = card(14, C.NAVY, 26).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true }
+        ic.addView(circleBtn(R.drawable.ic_mic, C.GOLD, C.NAVY, 46, 22))
+        ic.addView(vbox().apply {
+            setPadding(dp(12), 0, dp(8), 0)
+            addView(txt("Hey Isha 🎙️", 15f, Color.WHITE, BOLD, 1))
+            addView(txt("Ask anything: leave, calls, projects, who did good work. Tell problems or ideas.", 12f, Color.parseColor("#C9CEDD"), MEDIUM, 2).apply { setPadding(0, dp(3), 0, 0) })
+        }, lpWeight(this))
+        ic.setOnClickListener { startActivity(Intent(this, IshaActivity::class.java).putExtra("listen", true)) }
+        body.addView(ic, lpMW(0, 14, this))
+    }
+
+    // [v10.17] once a day: yesterday's report pops up (Isha reads it out)
+    private fun maybeMorningReport(d: JSONObject) {
+        val me = d.optJSONObject("me") ?: return
+        if (!me.optBoolean("has")) return
+        val pr = getSharedPreferences("rsb_daily", MODE_PRIVATE)
+        val today = d.optString("today")
+        if (today.isEmpty() || pr.getString("shown_day", "") == today) return
+        pr.edit().putString("shown_day", today).apply()
+        val p = d.optJSONObject("pending")
+        val pend = (p?.optInt("visit_count") ?: 0) + (p?.optInt("followup_count") ?: 0)
+        val first = session.getEmpName().trim().split(" ").firstOrNull().orEmpty()
+        val ish = d.optJSONObject("isha")
+        Isha.skipNextGreeting()
+        if (ish != null) { Isha.setLang(this, ish.optString("lang", "en")); Isha.say(this, ish.optString("speak"), ish.optString("lang", "en")) }
+        val spd = d.optJSONObject("speed")
+        AlertDialog.Builder(this)
+            .setTitle(greeting() + ", $first ☀️")
+            .setMessage(me.optString("message") + "\n\n📞 ${me.optInt("calls")} calls · 🏠 ${me.optInt("visits")} site visits · ✅ ${me.optInt("bookings")} bookings" +
+                (if (spd != null && spd.optString("message").isNotEmpty()) "\n\n⚡ " + spd.optString("message") else "") +
+                (if (spd != null && spd.optString("ratio_text").isNotEmpty()) "\n" + spd.optString("ratio_text") else "") +
+                (if (pend > 0) "\n\n⏰ $pend pending tasks today" else ""))
+            .setPositiveButton("Let's go", null)
+            .show()
+    }
+
     private fun nextFollowup(): JSONObject? {
         val today = ymd(Date())
         var best: JSONObject? = null
@@ -365,6 +472,9 @@ class DashboardActivity : RsbActivity() {
             addView(miniStat("${stats.optInt("overdue")}", "Overdue"), lpWeight(this@DashboardActivity))
         })
         body.addView(tot, lpMW(0, 14, this))
+        addIshaCard()
+        daily?.let { addDailyCards(it, true) }
+        Isha.greetOnOpen(this)
 
         body.addView(bento(listOf(
             Tile("New", stats.optInt("today_new"), C.SKY, R.drawable.ic_add, "New"),
@@ -790,8 +900,16 @@ class DashboardActivity : RsbActivity() {
         } else {
             item("", R.drawable.ic_flag, "Goals, leave & awards", "Targets, ask for leave, HR notes") { startActivity(Intent(this, MyHrActivity::class.java)) }
             item("", R.drawable.ic_camera, "Check out (photo)", "End your day before going home") { startActivity(Intent(this, CheckInActivity::class.java).putExtra("kind", "OUT")) }
+            // [v10.17] own calls with recordings, and site visits (complete with a photo at the site)
+            item("", R.drawable.ic_call, "My calls & recordings", "Listen to your own calls") {
+                startActivity(Intent(this, HrWebActivity::class.java).putExtra("path", "rsb_my_calls.php").putExtra("title", "My calls"))
+            }
+            item("", R.drawable.ic_place, "Site visits", "Scheduled and completed") {
+                startActivity(Intent(this, HrWebActivity::class.java).putExtra("path", "rsb_visit_complete.php").putExtra("title", "Site visits"))
+            }
         }
         group("Messages")
+        item("", R.drawable.ic_mic, "Hey Isha", "Your voice assistant") { startActivity(Intent(this, IshaActivity::class.java)) }
         item("", R.drawable.ic_bell, "Notifications", "All alerts, newest first") { RsbNav.go(this, RsbNav.ALERTS) }
         item("", R.drawable.ic_chat, "WhatsApp chats", "Clients you chatted with") { RsbNav.go(this, RsbNav.CHATS) }
         item("", R.drawable.ic_group, "Team chat", "Groups and colleagues") { startActivity(Intent(this, TeamChatActivity::class.java)) }

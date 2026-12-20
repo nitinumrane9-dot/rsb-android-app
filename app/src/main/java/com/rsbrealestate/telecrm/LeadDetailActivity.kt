@@ -122,6 +122,16 @@ class LeadDetailActivity : RsbActivity() {
                 }
             }, lpWeight(this@LeadDetailActivity))
         })
+        // [v10.17] Site visit: completed only with a photo taken at the site (+ location)
+        val stLow = cleanStatus(lead.optString("status")).lowercase()
+        if (!session.isAdmin() && stLow.contains("site visit") && !stLow.contains("done")) {
+            hero.addView(pillBtn("Complete site visit (photo at site)", Color.WHITE, C.NAVY, R.drawable.ic_check, 48).apply {
+                setOnClickListener {
+                    startActivity(Intent(this@LeadDetailActivity, HrWebActivity::class.java)
+                        .putExtra("path", "rsb_visit_complete.php").putExtra("title", "Site visits"))
+                }
+            }, lpMW(10, 0, this))
+        }
         body.addView(hero, lpMW(0, 14, this))
 
         // Info tiles

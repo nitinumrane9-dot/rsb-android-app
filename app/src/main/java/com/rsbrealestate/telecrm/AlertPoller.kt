@@ -31,6 +31,13 @@ object AlertPoller {
         }
         if (maxLead > s.getLastLeadId()) s.setLastLeadId(maxLead)
 
+        // [v10.17] new lead not called in 5 / 15 min -> ring again, Isha says "please call now"
+        val ng = res.optJSONArray("isha_nudge") ?: JSONArray()
+        for (i in 0 until ng.length()) ng.optJSONObject(i)?.let { n ->
+            RsbNotify.newLead(ctx, n)
+            if (AppState.inForeground()) Isha.say(ctx, n.optString("speak"))
+        }
+
         // 2. Client WhatsApp replies
         val maxWa = res.optInt("max_wa_id", 0)
         if (s.getLastWaId() > 0) {

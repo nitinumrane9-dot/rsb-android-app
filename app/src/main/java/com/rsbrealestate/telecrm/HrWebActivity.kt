@@ -13,6 +13,12 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.Manifest
+import android.content.pm.PackageManager
+import android.webkit.GeolocationPermissions
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
 import android.widget.ProgressBar
@@ -32,6 +38,25 @@ class HrWebActivity : RsbActivity() {
     private val pickFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         fileCb?.onReceiveValue(uris.toTypedArray())
         fileCb = null
+    }
+    // [v10.17] "Take photo at the site": a fresh camera photo, not one from the gallery
+    private var shotUri: Uri? = null
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = shotUri
+        fileCb?.onReceiveValue(if (ok && u != null) arrayOf(u) else null)
+        fileCb = null
+    }
+    private val camPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) openCam() else { fileCb?.onReceiveValue(null); fileCb = null }
+    }
+    private fun openCam() {
+        try {
+            val dir = File(cacheDir, "checkin").apply { mkdirs() }
+            val f = File(dir, "site_" + System.currentTimeMillis() + ".jpg")
+            val u = FileProvider.getUriForFile(this, "$packageName.files", f)
+            shotUri = u
+            takePhoto.launch(u)
+        } catch (e: Exception) { fileCb?.onReceiveValue(null); fileCb = null }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -54,6 +79,7 @@ class HrWebActivity : RsbActivity() {
         web.settings.useWideViewPort = true
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
+        web.settings.setGeolocationEnabled(true)
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 val u = req.url
@@ -68,8 +94,17 @@ class HrWebActivity : RsbActivity() {
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
+                if (params.isCaptureEnabled) { // camera only (site visit photo)
+                    if (ContextCompat.checkSelfPermission(this@HrWebActivity, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCam()
+                    else camPerm.launch(Manifest.permission.CAMERA)
+                    return true
+                }
                 try { pickFile.launch("*/*") } catch (e: Exception) { fileCb = null; return false }
                 return true
+            }
+            // site visit page asks for the phone's location (the app already has location permission)
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                callback.invoke(origin, origin.contains("magnacitypune.com"), false)
             }
         }
         web.setDownloadListener { url, _, _, _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { } }

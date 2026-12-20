@@ -55,6 +55,7 @@ class HrActivity : RsbActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (SessionManager(this).isEmployee()) Isha.greetOnOpen(this) // [v10.17] HR: Isha greets by name with HR work
         session = SessionManager(this)
         if (!session.isLoggedIn()) { goLogin(); return }
         tab = intent.getStringExtra("tab") ?: "home"
@@ -155,6 +156,7 @@ class HrActivity : RsbActivity() {
         val icons = mapOf("home" to R.drawable.ic_home, "ci" to R.drawable.ic_camera, "perf" to R.drawable.ic_flag, "leaves" to R.drawable.ic_calendar,
             "notes" to R.drawable.ic_shield, "goals" to R.drawable.ic_flag, "att" to R.drawable.ic_history, "gap" to R.drawable.ic_call, "pay" to R.drawable.ic_check,
             "inc" to R.drawable.ic_check, "board" to R.drawable.ic_bell, "exit" to R.drawable.ic_logout, "cmp" to R.drawable.ic_chat)
+        item("Hey Isha", R.drawable.ic_mic, false) { startActivity(Intent(this, IshaActivity::class.java)) }
         group("HR work")
         sections.forEach { (k, label) -> item(label, icons[k] ?: R.drawable.ic_chevron, k == tab) { show(k) } }
         group("More (full HR panel)")

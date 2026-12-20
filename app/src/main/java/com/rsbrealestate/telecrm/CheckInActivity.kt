@@ -176,7 +176,20 @@ class CheckInActivity : RsbActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             camPerm.launch(Manifest.permission.CAMERA); return
         }
+        // [v10.17] face is a must: Isha asks for it before the camera opens
+        say("Show your face clearly to the camera, then take the photo.", C.NAVY)
+        Isha.say(this, ishaLine("show"))
         openCamera()
+    }
+
+    private var faceTries = 0
+    private fun ishaLine(k: String): String = when (Isha.lang(this) + ":" + k) {
+        "hi:show" -> "कृपया अपना चेहरा कैमरे में साफ़ दिखाइए, फिर फोटो लीजिए।"
+        "mr:show" -> "कृपया तुमचा चेहरा कॅमेऱ्यात स्पष्ट दाखवा, मग फोटो काढा."
+        "hi:miss" -> "चेहरा नहीं दिख रहा! चेहरा नहीं दिख रहा! फोटो में आपका चेहरा नहीं है। कृपया चेहरे के साथ फिर से फोटो लीजिए।"
+        "mr:miss" -> "चेहरा दिसत नाही! चेहरा दिसत नाही! फोटोमध्ये तुमचा चेहरा नाही. कृपया चेहऱ्यासह पुन्हा फोटो काढा."
+        "en:miss" -> "Face missing! Face missing! Your face is not in the photo. Please take the photo again with your face."
+        else -> "Please show your face clearly to the camera, then take the photo."
     }
 
     private fun openCamera() {
@@ -208,6 +221,14 @@ class CheckInActivity : RsbActivity() {
             try { f.delete() } catch (e: Exception) { }
             if (shot == null) { setBusy(false); say("The photo could not be read. Please take it again.", C.RED); return@launch }
             preview.setImageBitmap(shot.first); preview.visibility = View.VISIBLE
+            if (!shot.third) { // [v10.17] no face = nothing is sent to the server
+                faceTries++
+                preview.visibility = View.GONE
+                setBusy(false)
+                say("⚠️ Face missing! Your face is not in the photo. Show your face clearly in good light and take the photo again.", C.RED)
+                Isha.say(this@CheckInActivity, ishaLine("miss"))
+                return@launch
+            }
             val loc = getLocation()
             if (loc == null) { setBusy(false); say("Could not get your location. Turn on Location (GPS), go near a window and try again.", C.RED); return@launch }
             send(shot.second, shot.third, loc, "")
@@ -234,7 +255,18 @@ class CheckInActivity : RsbActivity() {
         Triple(bmp, Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP), hasFace(bmp))
     } catch (e: Throwable) { null }
 
-    private fun hasFace(src: Bitmap): Boolean = try {
+    private fun hasFace(src: Bitmap): Boolean {
+        if (hasFace1(src)) return true
+        for (deg in listOf(90f, 270f)) {
+            try {
+                val m = Matrix().apply { postRotate(deg) }
+                if (hasFace1(Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true))) return true
+            } catch (e: Throwable) { }
+        }
+        return false
+    }
+
+    private fun hasFace1(src: Bitmap): Boolean = try {
         val w0 = minOf(480, src.width)
         val h0 = (src.height * (w0.toFloat() / src.width)).toInt()
         val w = if (w0 % 2 == 0) w0 else w0 - 1
