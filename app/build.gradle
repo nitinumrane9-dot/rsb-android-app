@@ -11,8 +11,8 @@ android {
         applicationId "com.rsbrealestate.telecrm"
         minSdk 24
         targetSdk 34
-        versionCode 118
-        versionName "10.18"
+        versionCode 119
+        versionName "10.19"
         // Google Maps key comes from the GitHub secret MAPS_API_KEY at build time (never written in the code)
         manifestPlaceholders = [MAPS_API_KEY: (System.getenv("MAPS_API_KEY") ?: "")]
     }
