@@ -122,6 +122,10 @@ class LeadDetailActivity : RsbActivity() {
                 }
             }, lpWeight(this@LeadDetailActivity))
         })
+        // [v10.18] Client's other numbers: add one, choose which number gets WhatsApp / Calls (numbers stay hidden)
+        hero.addView(pillBtn("Client numbers (WhatsApp / Call)", Color.WHITE, C.NAVY, R.drawable.ic_call, 44).apply {
+            setOnClickListener { showNumbers(null) }
+        }, lpMW(10, 0, this))
         // [v10.17] Site visit: completed only with a photo taken at the site (+ location)
         val stLow = cleanStatus(lead.optString("status")).lowercase()
         if (!session.isAdmin() && stLow.contains("site visit") && !stLow.contains("done")) {
@@ -345,6 +349,78 @@ class LeadDetailActivity : RsbActivity() {
     }
 
     /** Cloud call: the office line rings the staff phone first, then connects the client. The number is never shown. */
+    private var numbersDlg: AlertDialog? = null
+
+    private fun altApi(body: JSONObject, done: (JSONObject) -> Unit) {
+        lifecycleScope.launch { done(ApiClient.postJson(ApiClient.BASE + "/rsb_lead_alt_phone.php", body.put("lead_id", leadId))) }
+    }
+
+    // List of the client numbers (masked). Tap a choice to send WhatsApp / Calls to that number, or add another number.
+    private fun showNumbers(note: String?) {
+        if (leadId <= 0) return
+        altApi(JSONObject().put("action", "list")) { d ->
+            if (d.optString("status") != "ok") {
+                Toast.makeText(this, d.optString("message", "Could not load numbers."), Toast.LENGTH_LONG).show(); return@altApi
+            }
+            numbersDlg?.dismiss()
+            val box = vbox().apply { setPadding(dp(20), dp(8), dp(20), dp(4)) }
+            if (!note.isNullOrEmpty()) box.addView(txt(note, 13f, C.NAVY, BOLD).apply {
+                background = roundBg(C.MINT, 12); setPadding(dp(10), dp(8), dp(10), dp(8))
+            }, lpMW(0, 10, this))
+            box.addView(txt("Numbers stay hidden. Choose which number gets WhatsApp and which gets Calls.", 12f, C.MUTED), lpMW(0, 8, this))
+            val nums = d.optJSONArray("numbers") ?: JSONArray()
+            for (i in 0 until nums.length()) {
+                val n = nums.optJSONObject(i) ?: continue
+                val id = n.optInt("id")
+                val row = vbox().apply { background = roundBg(Color.parseColor("#F1F5F9"), 14); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+                row.addView(txt(n.optString("masked"), 15f, C.TEXT, BOLD, 1))
+                val by = n.optString("by")
+                row.addView(txt(n.optString("label") + (if (by.isNotEmpty()) " · added by $by" else ""), 11f, C.MUTED, MEDIUM, 2))
+                val btns = hbox().apply { setPadding(0, dp(8), 0, 0) }
+                val wa = n.optBoolean("wa"); val cl = n.optBoolean("call")
+                btns.addView(chip(if (wa) "✓ WhatsApp here" else "WhatsApp here", wa).apply {
+                    setOnClickListener { if (!wa) altApi(JSONObject().put("action", "use").put("alt_id", id).put("for", "wa")) { r -> showNumbers(r.optString("message")) } }
+                })
+                btns.addView(spacer(8, 1))
+                btns.addView(chip(if (cl) "✓ Calls here" else "Calls here", cl).apply {
+                    setOnClickListener { if (!cl) altApi(JSONObject().put("action", "use").put("alt_id", id).put("for", "call")) { r -> showNumbers(r.optString("message")) } }
+                })
+                if (n.optBoolean("can_remove")) {
+                    btns.addView(spacer(8, 1))
+                    btns.addView(chip("Remove", false).apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(this@LeadDetailActivity).setTitle("Remove this number?")
+                                .setPositiveButton("Remove") { _, _ -> altApi(JSONObject().put("action", "remove").put("alt_id", id)) { r -> showNumbers(r.optString("message")) } }
+                                .setNegativeButton("Cancel", null).show()
+                        }
+                    })
+                }
+                row.addView(hScroll(btns))
+                box.addView(row, lpMW(0, 8, this))
+            }
+            box.addView(txt("Add another number", 14f, C.TEXT, BOLD).apply { setPadding(0, dp(10), 0, dp(4)) })
+            val ph = EditText(this).apply { hint = "10-digit mobile"; inputType = InputType.TYPE_CLASS_PHONE; filters = arrayOf(android.text.InputFilter.LengthFilter(14)) }
+            val lb = EditText(this).apply { hint = "Note (e.g. WhatsApp, wife)"; filters = arrayOf(android.text.InputFilter.LengthFilter(40)) }
+            val cbWa = CheckBox(this).apply { text = "Send WhatsApp to this number"; isChecked = true }
+            val cbCall = CheckBox(this).apply { text = "Calls go to this number" }
+            box.addView(ph); box.addView(lb); box.addView(cbWa); box.addView(cbCall)
+            box.addView(pillBtn("Save number", C.WA, Color.WHITE, R.drawable.ic_check, 46).apply {
+                setOnClickListener {
+                    altApi(JSONObject().put("action", "add").put("phone", ph.text.toString()).put("label", lb.text.toString())
+                        .put("use_wa", if (cbWa.isChecked) 1 else 0).put("use_call", if (cbCall.isChecked) 1 else 0)) { r ->
+                        if (r.optString("status") == "ok") showNumbers(r.optString("message"))
+                        else Toast.makeText(this@LeadDetailActivity, r.optString("message", "Could not save."), Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, lpMW(8, 8, this))
+            numbersDlg = AlertDialog.Builder(this)
+                .setTitle("Client numbers")
+                .setView(ScrollView(this).apply { addView(box) })
+                .setPositiveButton("Close", null)
+                .show()
+        }
+    }
+
     private fun startCall() {
         if (calling || leadId <= 0) return
         calling = true
