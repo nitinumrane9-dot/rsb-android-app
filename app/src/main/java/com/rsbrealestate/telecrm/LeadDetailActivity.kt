@@ -32,6 +32,9 @@ class LeadDetailActivity : RsbActivity() {
     private var fDate = ""
     private var fTime = ""
     private var fVisit = ""
+    // [v10.20] hand the lead to another employee (site visit / sales)
+    private var fHandId = 0
+    private var fHandName = ""
     private var budgetEt: EditText? = null
     private var bhkEt: EditText? = null
     private var remarkEt: EditText? = null
@@ -212,6 +215,18 @@ class LeadDetailActivity : RsbActivity() {
         c.addView(label("Site visit date"))
         c.addView(pickBtn(if (fVisit.isEmpty()) "Pick date" else niceDate(fVisit), R.drawable.ic_place) { pickDate(fVisit) { fVisit = it } })
 
+        if (!session.isAdmin()) {
+            // [v10.20] every option of the website lead card (site visits + team, brochure, recordings, multi-assign)
+            c.addView(pillBtn("All website options (site visit, team, brochure)", C.BG, C.NAVY, R.drawable.ic_place, 46).apply {
+                setOnClickListener {
+                    startActivity(Intent(this@LeadDetailActivity, HrWebActivity::class.java)
+                        .putExtra("path", "employee_dashboard.php?focus=$leadId").putExtra("title", "Lead #$leadId"))
+                }
+            }, lpMW(12, 0, this@LeadDetailActivity))
+            c.addView(label("Give lead to (site visit / sales)"))
+            c.addView(pickBtn(if (fHandId > 0) "Give to: $fHandName" else "Keep with me", R.drawable.ic_person) { pickHandover() })
+        }
+
         c.addView(label("Budget and BHK"))
         val keepBudget = budgetEt?.text?.toString()
         val keepBhk = bhkEt?.text?.toString()
@@ -283,7 +298,48 @@ class LeadDetailActivity : RsbActivity() {
         }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
     }
 
+    private fun pickHandover() {
+        lifecycleScope.launch {
+            val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "handover_list"))
+            val arr = res.optJSONArray("people") ?: JSONArray()
+            if (res.optString("status") != "success") {
+                Toast.makeText(this@LeadDetailActivity, res.optString("message", "Please check the internet."), Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            val ids = ArrayList<Int>()
+            val names = ArrayList<String>()
+            val labels = ArrayList<String>()
+            ids.add(0); names.add(""); labels.add("Keep with me")
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                ids.add(o.optInt("id")); names.add(o.optString("name"))
+                labels.add(o.optString("name") + (if (o.optString("role").isNotBlank()) "  ·  " + o.optString("role") else ""))
+            }
+            if (ids.size == 1) {
+                Toast.makeText(this@LeadDetailActivity, "No other employee is active right now.", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            AlertDialog.Builder(this@LeadDetailActivity)
+                .setTitle("Give this lead to")
+                .setItems(labels.toTypedArray()) { _, w ->
+                    saveScrollAndRender { fHandId = ids[w]; fHandName = names[w] }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
     private fun save(btn: View) {
+        if (fHandId > 0 && btn.tag != "ok") {
+            AlertDialog.Builder(this)
+                .setTitle("Give lead to $fHandName?")
+                .setMessage("$fHandName will get this lead (with an alert in the app). You keep it in your list too.")
+                .setPositiveButton("Yes, give") { _, _ -> btn.tag = "ok"; save(btn) }
+                .setNegativeButton("Cancel", null)
+                .show()
+            return
+        }
+        btn.tag = null
         btn.isEnabled = false
         btn.alpha = 0.6f
         lifecycleScope.launch {
@@ -297,11 +353,13 @@ class LeadDetailActivity : RsbActivity() {
                 .put("site_visit_date", fVisit)
                 .put("client_budget", budgetEt?.text?.toString()?.trim() ?: "")
                 .put("preferred_bhk", bhkEt?.text?.toString()?.trim() ?: "")
-                .put("remark", remarkEt?.text?.toString()?.trim() ?: ""))
+                .put("remark", remarkEt?.text?.toString()?.trim() ?: "")
+                .put("handover_to", fHandId))
             btn.isEnabled = true
             btn.alpha = 1f
             if (res.optString("status") == "success") {
-                Toast.makeText(this@LeadDetailActivity, "Saved", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@LeadDetailActivity, if (fHandId > 0) res.optString("message", "Saved") else "Saved", Toast.LENGTH_LONG).show()
+                fHandId = 0; fHandName = 
                 remarkEt?.setText("")
                 budgetEt = null; bhkEt = null; remarkEt = null
                 load()
