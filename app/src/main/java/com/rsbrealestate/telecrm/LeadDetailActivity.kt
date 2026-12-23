@@ -359,7 +359,7 @@ class LeadDetailActivity : RsbActivity() {
             btn.alpha = 1f
             if (res.optString("status") == "success") {
                 Toast.makeText(this@LeadDetailActivity, if (fHandId > 0) res.optString("message", "Saved") else "Saved", Toast.LENGTH_LONG).show()
-                fHandId = 0; fHandName = 
+                fHandId = 0; fHandName = ""
                 remarkEt?.setText("")
                 budgetEt = null; bhkEt = null; remarkEt = null
                 load()
