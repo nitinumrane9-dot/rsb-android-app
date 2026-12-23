@@ -322,12 +322,7 @@ class DashboardActivity : RsbActivity() {
         act.addView(txt("${stats.optInt("today_call_done")} leads updated today", 12f, Color.parseColor("#C9CEDD"), MEDIUM))
         body.addView(act, lpMW(0, 14, this))
 
-        body.addView(bento(listOf(
-            Tile("New", stats.optInt("today_new"), C.SKY, R.drawable.ic_add, "New"),
-            Tile("Due today", stats.optInt("due_today"), C.MINT, R.drawable.ic_calendar, "Due today"),
-            Tile("Overdue", stats.optInt("overdue"), C.ROSE, R.drawable.ic_history, "Overdue"),
-            Tile("Hot", stats.optInt("today_hot"), C.PEACH, R.drawable.ic_flag, "Hot")
-        )), lpMW(0, 14, this))
+        body.addView(bento(stageTiles()), lpMW(0, 14, this))
 
         val next = nextFollowup()
         if (next != null) {
@@ -476,12 +471,7 @@ class DashboardActivity : RsbActivity() {
         daily?.let { addDailyCards(it, true) }
         Isha.greetOnOpen(this)
 
-        body.addView(bento(listOf(
-            Tile("New", stats.optInt("today_new"), C.SKY, R.drawable.ic_add, "New"),
-            Tile("Due today", stats.optInt("due_today"), C.MINT, R.drawable.ic_calendar, "Due today"),
-            Tile("Hot", stats.optInt("today_hot"), C.PEACH, R.drawable.ic_flag, "Hot"),
-            Tile("Not interested", stats.optInt("not_interested"), C.ROSE, R.drawable.ic_close, "Not interested")
-        )), lpMW(0, 14, this))
+        body.addView(bento(stageTiles()), lpMW(0, 14, this))
 
         val mapCard = card(16, Color.WHITE, 26).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; isClickable = true }
         mapCard.addView(circleBtn(R.drawable.ic_place, C.NAVY, C.GOLD, 48, 24))
@@ -715,6 +705,29 @@ class DashboardActivity : RsbActivity() {
         renderLeadList()
     }
 
+    // [v10.19] home tiles: Hot lead / Not interested / Fresh lead / Ongoing leads (same counts as the Leads tabs)
+    private fun isHotLead(l: JSONObject): Boolean =
+        (l.optString("priority").equals("Hot", true) || cleanStatus(l.optString("status")).lowercase().contains("hot")) && leadStage(l) != "Not Interested"
+
+    private fun stageTiles(): List<Tile> {
+        var hot = 0; var ni = 0; var fresh = 0; var ongoing = 0
+        for (i in 0 until leads.length()) {
+            val l = leads.getJSONObject(i)
+            when (leadStage(l)) { "Fresh" -> fresh++; "Not Interested" -> ni++; else -> ongoing++ }
+            if (isHotLead(l)) hot++
+        }
+        val sv = stats.optJSONObject("stage") // server counts every lead (the list here holds the newest 250)
+        if (sv != null && sv.optInt("all") >= leads.length()) {
+            hot = sv.optInt("hot"); ni = sv.optInt("not_interested"); fresh = sv.optInt("fresh"); ongoing = sv.optInt("ongoing")
+        }
+        return listOf(
+            Tile("Hot lead", hot, C.PEACH, R.drawable.ic_flag, "Hot"),
+            Tile("Not interested", ni, C.ROSE, R.drawable.ic_close, "Not Interested"),
+            Tile("Fresh lead", fresh, C.SKY, R.drawable.ic_add, "Fresh"),
+            Tile("Ongoing leads", ongoing, C.MINT, R.drawable.ic_calendar, "Ongoing")
+        )
+    }
+
     private fun leadStage(l: JSONObject): String {
         val st = cleanStatus(l.optString("status")).lowercase()
         if (st.isEmpty() || st == "new lead" || st == "new") return "Fresh"
@@ -738,7 +751,7 @@ class DashboardActivity : RsbActivity() {
                 "New" -> st.contains("new")
                 "Due today" -> f == today
                 "Overdue" -> f.isNotEmpty() && f < today && !st.contains("not interested") && !st.contains("booked")
-                "Hot" -> l.optString("priority").equals("Hot", true) || st.contains("hot")
+                "Hot" -> isHotLead(l)
                 "Site visit" -> st.contains("site visit")
                 "Not interested" -> st.contains("not interested") || st.contains("lost")
                 else -> true
