@@ -551,7 +551,29 @@ class WhatsAppChatActivity : RsbActivity() {
             val f = JSONObject().put("wa_action", "send_wa_media").put("lead_id", id).put("kind", kind)
                 .put("caption", caption).put("file_name", name)
             if (voice) f.put("voice", 1)
-            val res = postMedia(f, open)
+            // [v10.23] the server (IIS) needs the full size up front: unknown size -> copy to a temp file first
+            var tmp: File? = null
+            var len = size
+            var src = open
+            if (len <= 0) {
+                tmp = withContext(Dispatchers.IO) {
+                    try {
+                        val t = File(cacheDir, "wa_up_" + System.currentTimeMillis())
+                        open()?.use { i -> t.outputStream().use { o -> i.copyTo(o) } }
+                        t
+                    } catch (e: Exception) { null }
+                }
+                len = tmp?.length() ?: 0L
+                val tf = tmp
+                src = { tf?.inputStream() }
+            }
+            if (len <= 0L || len > maxMb * 1048576L) {
+                tmp?.delete(); hideSending(); after?.invoke()
+                waToast(if (len <= 0L) "The file could not be read" else "File is too big. Up to $maxMb MB can be sent.")
+                return@launch
+            }
+            val res = postMedia(f, len, src)
+            tmp?.delete()
             hideSending()
             after?.invoke()
             if (res.optString("status") != "success") waToast(res.optString("message", "Not sent"))
@@ -561,10 +583,14 @@ class WhatsAppChatActivity : RsbActivity() {
     }
 
     // The file is streamed as base64 inside the JSON (no copy of a big file in memory). Signed sign-in token as usual.
-    private suspend fun postMedia(fields: JSONObject, open: () -> java.io.InputStream?): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun postMedia(fields: JSONObject, size: Long, open: () -> java.io.InputStream?): JSONObject = withContext(Dispatchers.IO) {
         try {
             val tk = session.getToken()
             if (tk.isNotEmpty()) fields.put("app_token", tk)
+            val head = fields.toString()
+            val pre = (head.substring(0, head.length - 1) + ",\"file_b64\":\"").toByteArray(Charsets.UTF_8)
+            val post = "\"}".toByteArray(Charsets.UTF_8)
+            val total = pre.size.toLong() + ((size + 2) / 3) * 4 + post.size
             val conn = (java.net.URL(ApiClient.WA_API_URL).openConnection() as java.net.HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
@@ -572,19 +598,17 @@ class WhatsAppChatActivity : RsbActivity() {
                 setRequestProperty("Accept", "application/json")
                 connectTimeout = 20000
                 readTimeout = 150000
-                setChunkedStreamingMode(64 * 1024)
+                setFixedLengthStreamingMode(total)
             }
             val ins = open() ?: return@withContext JSONObject().put("status", "error").put("message", "The file could not be read")
             conn.outputStream.use { os ->
-                val head = fields.toString()
-                os.write(head.substring(0, head.length - 1).toByteArray(Charsets.UTF_8))
-                os.write(",\"file_b64\":\"".toByteArray(Charsets.UTF_8))
+                os.write(pre)
                 ins.use { i ->
                     val b64 = android.util.Base64OutputStream(KeepOpen(os), android.util.Base64.NO_WRAP)
                     i.copyTo(b64, 32 * 1024)
                     b64.close()
                 }
-                os.write("\"}".toByteArray(Charsets.UTF_8))
+                os.write(post)
             }
             val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
