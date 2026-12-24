@@ -35,6 +35,9 @@ class LeadDetailActivity : RsbActivity() {
     // [v10.20] hand the lead to another employee (site visit / sales)
     private var fHandId = 0
     private var fHandName = ""
+    // [v10.20] native lead options (same as the website card): site visits, brochures, call recordings
+    private var tools = JSONObject()
+    private var player: android.media.MediaPlayer? = null
     private var budgetEt: EditText? = null
     private var bhkEt: EditText? = null
     private var remarkEt: EditText? = null
@@ -81,6 +84,8 @@ class LeadDetailActivity : RsbActivity() {
             }
             val r = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "lead_remarks").put("lead_id", leadId))
             remarks = r.optJSONArray("remarks") ?: JSONArray()
+            val t = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "lead_tools").put("lead_id", leadId))
+            if (t.optString("status") == "success") tools = t
             render()
             if (autoCall) startCall()
         }
@@ -115,6 +120,8 @@ class LeadDetailActivity : RsbActivity() {
         val pc = prioColors(lead.optString("priority"))
         tags.addView(pill(lead.optString("priority"), pc.first, pc.second))
         if (lead.optBoolean("is_duplicate")) { tags.addView(spacer(6, 1)); tags.addView(pill("Repeat enquiry", C.RED, C.RED_BG)) }
+        // [v10.20] handed over for a site visit: presales sees who has it now, the taker sees who gave it
+        if (lead.optString("handover_label").isNotEmpty()) { tags.addView(spacer(6, 1)); tags.addView(pill(lead.optString("handover_label"), C.BLUE, C.BLUE_BG)) }
         hero.addView(hScroll(tags))
         hero.addView(hbox().apply {
             addView(pillBtn("Call now", C.GOLD, C.NAVY, R.drawable.ic_call, 50).apply { setOnClickListener { startCall() } }, lpWeight(this@LeadDetailActivity, 1f, 10))
@@ -140,6 +147,7 @@ class LeadDetailActivity : RsbActivity() {
             }, lpMW(10, 0, this))
         }
         body.addView(hero, lpMW(0, 14, this))
+        body.addView(toolsCard(), lpMW(0, 14, this))
 
         // Info tiles
         val info = mutableListOf(
@@ -216,13 +224,6 @@ class LeadDetailActivity : RsbActivity() {
         c.addView(pickBtn(if (fVisit.isEmpty()) "Pick date" else niceDate(fVisit), R.drawable.ic_place) { pickDate(fVisit) { fVisit = it } })
 
         if (!session.isAdmin()) {
-            // [v10.20] every option of the website lead card (site visits + team, brochure, recordings, multi-assign)
-            c.addView(pillBtn("All website options (site visit, team, brochure)", C.BG, C.NAVY, R.drawable.ic_place, 46).apply {
-                setOnClickListener {
-                    startActivity(Intent(this@LeadDetailActivity, HrWebActivity::class.java)
-                        .putExtra("path", "employee_dashboard.php?focus=$leadId").putExtra("title", "Lead #$leadId"))
-                }
-            }, lpMW(12, 0, this@LeadDetailActivity))
             c.addView(label("Give lead to (site visit / sales)"))
             c.addView(pickBtn(if (fHandId > 0) "Give to: $fHandName" else "Keep with me", R.drawable.ic_person) { pickHandover() })
         }
@@ -366,6 +367,313 @@ class LeadDetailActivity : RsbActivity() {
             } else {
                 Toast.makeText(this@LeadDetailActivity, res.optString("message", "Could not save"), Toast.LENGTH_LONG).show()
             }
+        }
+    }
+
+    // ---------------------------------------------------------------- [v10.20] site visits / brochure / recordings (native)
+    override fun onDestroy() { try { player?.release() } catch (e: Exception) { }; player = null; super.onDestroy() }
+
+    private fun toolsCard(): LinearLayout {
+        val c = card(16, Color.WHITE, 26)
+        c.addView(txt("Site visit, brochure, recordings", 15f, C.TEXT, BOLD))
+        val visits = tools.optJSONArray("visits") ?: JSONArray()
+        val calls = tools.optJSONArray("calls") ?: JSONArray()
+        var recN = 0
+        for (i in 0 until calls.length()) if (calls.getJSONObject(i).optString("rec").isNotEmpty()) recN++
+        val nextV = (0 until visits.length()).map { visits.getJSONObject(it) }.firstOrNull { it.optString("status") in listOf("Scheduled", "Confirmed") }
+        if (nextV != null) c.addView(txt("Next visit: " + nextV.optString("project") + " · " + niceDate(nextV.optString("date")) + " " + nextV.optString("time"), 12f, C.NAVY, BOLD, 2).apply { setPadding(0, dp(6), 0, 0) })
+        c.addView(hbox().apply {
+            addView(pillBtn("Site visits (${visits.length()})", C.BUTTER, C.NAVY, R.drawable.ic_place, 46).apply { setOnClickListener { showVisits() } }, lpWeight(this@LeadDetailActivity, 1f, 8))
+            addView(pillBtn("Brochure", C.MINT, C.NAVY, R.drawable.ic_send, 46).apply { setOnClickListener { showBrochures() } }, lpWeight(this@LeadDetailActivity))
+        }, lpMW(10, 0, this))
+        c.addView(pillBtn("Call recordings & AI audit ($recN)", C.ROSE, C.NAVY, R.drawable.ic_mic, 46).apply { setOnClickListener { showRecordings() } }, lpMW(8, 0, this))
+        return c
+    }
+
+    private fun sheet(title: String, content: View): AlertDialog {
+        val sv = ScrollView(this)
+        sv.addView(content)
+        return AlertDialog.Builder(this).setTitle(title).setView(sv).setNegativeButton("Close", null).show()
+    }
+
+    private fun toolsReload(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        load()
+    }
+
+    private fun showVisits() {
+        val visits = tools.optJSONArray("visits") ?: JSONArray()
+        val box = vbox().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+        var dlg: AlertDialog? = null
+        box.addView(pillBtn("Schedule new site visit", C.NAVY, Color.WHITE, R.drawable.ic_add, 46).apply {
+            setOnClickListener { dlg?.dismiss(); visitForm(null) }
+        })
+        if (visits.length() == 0) box.addView(txt("No site visit yet.", 13f, C.MUTED, REGULAR).apply { setPadding(0, dp(12), 0, 0) })
+        for (i in 0 until visits.length()) {
+            val v = visits.getJSONObject(i)
+            val vc = vbox().apply { background = roundBg(C.BG, 18); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            vc.addView(txt(v.optString("code") + " · " + v.optString("status"), 11f, C.MUTED, BOLD, 1))
+            vc.addView(txt(v.optString("project") + (if (v.optString("location").isNotEmpty()) " (" + v.optString("location") + ")" else ""), 14f, C.NAVY, BOLD, 2).apply { setPadding(0, dp(3), 0, 0) })
+            vc.addView(txt(niceDate(v.optString("date")) + "  " + v.optString("time") + (if (v.optString("meeting_point").isNotEmpty()) "  · Meet: " + v.optString("meeting_point") else ""), 12f, C.TEXT, MEDIUM, 2).apply { setPadding(0, dp(3), 0, 0) })
+            val team = v.optJSONArray("team") ?: JSONArray()
+            val names = (0 until team.length()).map { team.getJSONObject(it).optString("name") }
+            if (names.isNotEmpty()) vc.addView(txt("Team: " + names.joinToString(", "), 12f, C.MUTED, MEDIUM, 2).apply { setPadding(0, dp(3), 0, 0) })
+            val fb = v.optJSONArray("feedback") ?: JSONArray()
+            for (j in 0 until fb.length()) {
+                val f = fb.getJSONObject(j)
+                vc.addView(txt("📝 " + f.optString("employee_name") + " (" + f.optString("customer_interest_level") + "): " + f.optString("customer_feedback"), 12f, C.TEXT, REGULAR, 4).apply { setPadding(0, dp(5), 0, 0) })
+            }
+            val open = v.optString("status") in listOf("Scheduled", "Confirmed")
+            val acts = hbox().apply { setPadding(0, dp(8), 0, 0) }
+            fun act(label: String, run: () -> Unit) {
+                acts.addView(chip(label, false).apply { background = roundBg(Color.WHITE, 99); setOnClickListener { dlg?.dismiss(); run() } })
+                acts.addView(spacer(6, 1))
+            }
+            act("Feedback") { feedbackForm(v) }
+            if (open) {
+                act("Edit / Reschedule") { visitForm(v) }
+                if (v.optString("status") == "Scheduled") act("Confirmed") { visitStatus(v, "Confirmed") }
+                act("Cancel") { visitStatus(v, "Cancelled") }
+                act("No show") { visitStatus(v, "No Show") }
+            }
+            vc.addView(hScroll(acts))
+            box.addView(vc, lpMW(10, 0, this))
+        }
+        dlg = sheet("Site visits", box)
+    }
+
+    private fun visitStatus(v: JSONObject, st: String) {
+        val et = input("", "Reason / note (optional)")
+        val box = vbox().apply { setPadding(dp(18), dp(6), dp(18), 0); addView(et) }
+        AlertDialog.Builder(this).setTitle(v.optString("code") + ": " + st + "?").setView(box)
+            .setPositiveButton("Yes") { _, _ ->
+                lifecycleScope.launch {
+                    val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "visit_status").put("visit_id", v.optInt("id"))
+                        .put("visit_status", st).put("remarks", et.text.toString().trim()))
+                    toolsReload(res.optString("message", if (res.optString("status") == "success") "Saved" else "Could not save"))
+                }
+            }.setNegativeButton("Back", null).show()
+    }
+
+    private fun visitForm(v: JSONObject?) {
+        val projects = tools.optJSONArray("projects") ?: JSONArray()
+        val people = tools.optJSONArray("people") ?: JSONArray()
+        val me = session.getEmpId()
+        var projId = v?.optInt("project_id") ?: 0
+        var projName = v?.optString("project") ?: lead.optString("project_name")
+        var date = v?.optString("date") ?: ""
+        var time = v?.optString("time") ?: "11:00 AM"
+        val team = HashSet<Int>()
+        (v?.optJSONArray("team") ?: JSONArray()).let { t -> for (i in 0 until t.length()) team.add(t.getJSONObject(i).optInt("id")) }
+        val box = vbox().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+        val projBtn = TextView(this)
+        val dateBtn = TextView(this)
+        val timeBtn = TextView(this)
+        fun styleBtn(t: TextView) { t.setTextColor(C.NAVY); t.textSize = 14f; t.typeface = BOLD; t.background = roundBg(C.BG, 16); t.setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        listOf(projBtn, dateBtn, timeBtn).forEach { styleBtn(it) }
+        fun refresh() {
+            projBtn.text = if (projName.isEmpty()) "Choose project" else projName
+            dateBtn.text = if (date.isEmpty()) "Pick date" else niceDate(date)
+            timeBtn.text = time.ifEmpty { "Pick time" }
+        }
+        refresh()
+        val locEt = input(v?.optString("location") ?: "", "Location (if not in the list)")
+        val meetEt = input(v?.optString("meeting_point") ?: "", "Meeting point (optional)")
+        val noteEt = input("", "Note (optional)")
+        projBtn.setOnClickListener {
+            val labels = ArrayList<String>(); val ids = ArrayList<Int>(); val nm = ArrayList<String>()
+            labels.add("Other site (type the name)"); ids.add(0); nm.add("")
+            for (i in 0 until projects.length()) { val p = projects.getJSONObject(i); ids.add(p.optInt("id")); nm.add(p.optString("name")); labels.add(p.optString("name") + (if (p.optString("area").isNotEmpty()) "  ·  " + p.optString("area") else "")) }
+            AlertDialog.Builder(this).setTitle("Project").setItems(labels.toTypedArray()) { _, w ->
+                if (w == 0) {
+                    val et = input("", "Site / project name")
+                    AlertDialog.Builder(this).setTitle("Site name").setView(vbox().apply { setPadding(dp(18), dp(6), dp(18), 0); addView(et) })
+                        .setPositiveButton("OK") { _, _ -> projId = 0; projName = et.text.toString().trim(); refresh() }.setNegativeButton("Back", null).show()
+                } else { projId = ids[w]; projName = nm[w]; refresh() }
+            }.show()
+        }
+        dateBtn.setOnClickListener {
+            val cal = Calendar.getInstance()
+            try { if (date.isNotEmpty()) cal.time = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(date)!! } catch (e: Exception) { }
+            DatePickerDialog(this, { _, y, m, d -> date = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d); refresh() },
+                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+        }
+        timeBtn.setOnClickListener {
+            val cal = Calendar.getInstance()
+            TimePickerDialog(this, { _, h, m ->
+                val cc = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, h); set(Calendar.MINUTE, m) }
+                time = SimpleDateFormat("hh:mm a", Locale.US).format(cc.time); refresh()
+            }, cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE), false).show()
+        }
+        box.addView(label("Project")); box.addView(projBtn)
+        box.addView(label("Date and time"))
+        box.addView(hbox().apply { addView(dateBtn, lpWeight(this@LeadDetailActivity, 1f, 8)); addView(timeBtn, lpWeight(this@LeadDetailActivity)) })
+        box.addView(label("Location")); box.addView(locEt)
+        box.addView(label("Meeting point")); box.addView(meetEt)
+        box.addView(label("Who comes on the visit"))
+        for (i in 0 until people.length()) {
+            val p = people.getJSONObject(i)
+            val pid = p.optInt("id")
+            if (pid == me) continue
+            box.addView(CheckBox(this).apply {
+                text = p.optString("name") + (if (p.optString("role").isNotBlank()) "  ·  " + p.optString("role") else "")
+                setTextColor(C.TEXT); isChecked = team.contains(pid)
+                setOnCheckedChangeListener { _, on -> if (on) team.add(pid) else team.remove(pid) }
+            })
+        }
+        box.addView(label("Note")); box.addView(noteEt)
+        val sv = ScrollView(this); sv.addView(box)
+        val d = AlertDialog.Builder(this).setTitle(if (v == null) "New site visit" else "Edit " + v.optString("code")).setView(sv)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (projName.isEmpty()) { Toast.makeText(this, "Please choose the project", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            if (date.isEmpty()) { Toast.makeText(this, "Please pick the date", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            val ids = JSONArray(); team.filter { it != me }.forEach { ids.put(it) }
+            lifecycleScope.launch {
+                val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "visit_save").put("lead_id", leadId).put("visit_id", v?.optInt("id") ?: 0)
+                    .put("project_id", projId).put("project_name", projName).put("site_location", locEt.text.toString().trim())
+                    .put("visit_date", date).put("visit_time", time).put("meeting_point", meetEt.text.toString().trim())
+                    .put("visit_notes", noteEt.text.toString().trim()).put("team_ids", ids))
+                if (res.optString("status") == "success") { d.dismiss(); toolsReload(res.optString("message", "Saved")) }
+                else Toast.makeText(this@LeadDetailActivity, res.optString("message", "Could not save"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun feedbackForm(v: JSONObject) {
+        var interest = "Medium"
+        var next = ""
+        val box = vbox().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+        val iRow = hbox()
+        val levels = listOf("High", "Medium", "Low", "Not Interested")
+        val chips = levels.map { lv -> chip(lv, lv == interest) }
+        chips.forEachIndexed { i, ch ->
+            if (levels[i] != interest) ch.background = roundBg(C.BG, 99)
+            ch.setOnClickListener {
+                interest = levels[i]
+                chips.forEachIndexed { k, o -> o.background = roundBg(if (k == i) C.NAVY else C.BG, 99); o.setTextColor(if (k == i) Color.WHITE else C.TEXT) }
+            }
+            iRow.addView(ch); iRow.addView(spacer(6, 1))
+        }
+        val fbEt = input("", "What did the client say?").apply { isSingleLine = false; minLines = 3; gravity = Gravity.TOP }
+        val unitEt = input("", "Flat / unit liked (optional)")
+        val budEt = input("", "Budget talk (optional)")
+        val objEt = input("", "Doubts / objections (optional)")
+        val nextBtn = TextView(this).apply { text = "Next follow-up date (optional)"; setTextColor(C.NAVY); textSize = 14f; typeface = BOLD; background = roundBg(C.BG, 16); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        nextBtn.setOnClickListener {
+            val cal = Calendar.getInstance()
+            DatePickerDialog(this, { _, y, m, d -> next = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d); nextBtn.text = "Next follow-up: " + niceDate(next) },
+                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+        }
+        box.addView(label("Client interest")); box.addView(hScroll(iRow))
+        box.addView(label("Feedback")); box.addView(fbEt)
+        box.addView(label("Details")); box.addView(unitEt); box.addView(spacer(1, 8)); box.addView(budEt); box.addView(spacer(1, 8)); box.addView(objEt)
+        box.addView(label("Next follow-up")); box.addView(nextBtn)
+        val sv = ScrollView(this); sv.addView(box)
+        val d = AlertDialog.Builder(this).setTitle("Visit feedback · " + v.optString("code")).setView(sv)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).show()
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if (fbEt.text.toString().isBlank()) { Toast.makeText(this, "Please write what the client said", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            lifecycleScope.launch {
+                val res = ApiClient.postJson(ApiClient.MAIN_API_URL, JSONObject().put("sub", "visit_feedback").put("visit_id", v.optInt("id"))
+                    .put("interest", interest).put("customer_feedback", fbEt.text.toString().trim()).put("property_interested", unitEt.text.toString().trim())
+                    .put("budget_discussion", budEt.text.toString().trim()).put("objections", objEt.text.toString().trim()).put("next_followup_date", next))
+                if (res.optString("status") == "success") { d.dismiss(); toolsReload("Feedback saved") }
+                else Toast.makeText(this@LeadDetailActivity, res.optString("message", "Could not save"), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun showBrochures() {
+        val kits = tools.optJSONArray("kits") ?: JSONArray()
+        val box = vbox().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+        val search = input("", "Search: project, BHK, area")
+        val list = vbox()
+        var dlg: AlertDialog? = null
+        fun fill(q: String) {
+            list.removeAllViews()
+            val ql = q.lowercase().trim()
+            var n = 0
+            for (i in 0 until kits.length()) {
+                val k = kits.getJSONObject(i)
+                val hay = (k.optString("name") + " " + k.optString("area") + " " + k.optString("bhk") + " " + k.optString("keys") + " " + k.optString("price")).lowercase()
+                if (ql.isNotEmpty() && !hay.contains(ql)) continue
+                n++
+                val kc = vbox().apply { background = roundBg(C.BG, 18); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+                kc.addView(txt(k.optString("name"), 14f, C.NAVY, BOLD, 2))
+                kc.addView(txt(listOf(k.optString("area"), k.optString("bhk"), k.optString("price")).filter { it.isNotBlank() }.joinToString("  ·  "), 12f, C.MUTED, MEDIUM, 2).apply { setPadding(0, dp(3), 0, 0) })
+                kc.addView(pillBtn("Send on WhatsApp", C.WA, Color.WHITE, R.drawable.ic_send, 40).apply {
+                    setOnClickListener {
+                        AlertDialog.Builder(this@LeadDetailActivity).setTitle("Send " + k.optString("name") + " brochure to the client?")
+                            .setPositiveButton("Send") { _, _ ->
+                                lifecycleScope.launch {
+                                    val res = ApiClient.postJson(ApiClient.WA_API_URL, JSONObject().put("wa_action", "send_masked_wa_message").put("lead_id", leadId)
+                                        .put("send_mode", "project_kit").put("kit_id", k.optInt("id")))
+                                    Toast.makeText(this@LeadDetailActivity, if (res.optString("status") == "success") "Brochure sent on WhatsApp" else res.optString("message", "Not sent"), Toast.LENGTH_LONG).show()
+                                    if (res.optString("status") == "success") { dlg?.dismiss(); load() }
+                                }
+                            }.setNegativeButton("Back", null).show()
+                    }
+                }, lpMW(8, 0, this@LeadDetailActivity))
+                list.addView(kc, lpMW(10, 0, this@LeadDetailActivity))
+            }
+            if (n == 0) list.addView(txt("No matching project.", 13f, C.MUTED, REGULAR).apply { setPadding(0, dp(12), 0, 0) })
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(e: android.text.Editable?) { fill(e?.toString() ?: "") }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+        })
+        box.addView(search); box.addView(list)
+        fill("")
+        dlg = sheet("Send project brochure", box)
+    }
+
+    private fun showRecordings() {
+        val calls = tools.optJSONArray("calls") ?: JSONArray()
+        val box = vbox().apply { setPadding(dp(18), dp(6), dp(18), dp(10)) }
+        if (calls.length() == 0) box.addView(txt("No calls on this lead yet.", 13f, C.MUTED, REGULAR))
+        var playingBtn: TextView? = null
+        for (i in 0 until calls.length()) {
+            val cl = calls.getJSONObject(i)
+            val cc = vbox().apply { background = roundBg(C.BG, 18); setPadding(dp(14), dp(12), dp(14), dp(12)) }
+            val dur = cl.optInt("dur")
+            cc.addView(txt(cl.optString("mode") + " · " + cl.optString("status") + " · " + (if (dur > 0) String.format(Locale.US, "%d:%02d", dur / 60, dur % 60) else "0:00"), 13f, C.NAVY, BOLD, 1))
+            cc.addView(txt(cl.optString("time") + (if (cl.optString("by").isNotEmpty()) " · " + cl.optString("by") else ""), 11f, C.MUTED, MEDIUM, 1).apply { setPadding(0, dp(3), 0, 0) })
+            if (cl.optString("ai_score").isNotEmpty() || cl.optString("ai_mood").isNotEmpty())
+                cc.addView(txt("AI audit: " + listOf(cl.optString("ai_mood"), if (cl.optString("ai_score").isNotEmpty()) "score " + cl.optString("ai_score") else "").filter { it.isNotBlank() }.joinToString(" · "), 12f, C.TEXT, BOLD, 1).apply { setPadding(0, dp(5), 0, 0) })
+            if (cl.optString("ai_note").isNotEmpty()) cc.addView(txt(cl.optString("ai_note"), 12f, C.TEXT, REGULAR, 6).apply { setPadding(0, dp(3), 0, 0) })
+            val rec = cl.optString("rec")
+            if (rec.isNotEmpty()) {
+                val b = chip("▶ Play recording", false).apply { background = roundBg(Color.WHITE, 99) }
+                b.setOnClickListener {
+                    if (playingBtn == b) {
+                        try { player?.stop(); player?.release() } catch (e: Exception) { }
+                        player = null; b.text = "▶ Play recording"; playingBtn = null
+                        return@setOnClickListener
+                    }
+                    try { player?.stop(); player?.release() } catch (e: Exception) { }
+                    playingBtn?.text = "▶ Play recording"
+                    b.text = "Loading…"
+                    playingBtn = b
+                    player = android.media.MediaPlayer().apply {
+                        try {
+                            setAudioAttributes(android.media.AudioAttributes.Builder().setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                            setDataSource(rec)
+                            setOnPreparedListener { it.start(); b.text = "■ Stop" }
+                            setOnCompletionListener { b.text = "▶ Play recording"; if (playingBtn == b) playingBtn = null }
+                            setOnErrorListener { _, _, _ -> b.text = "▶ Play recording"; Toast.makeText(this@LeadDetailActivity, "Recording could not play", Toast.LENGTH_SHORT).show(); true }
+                            prepareAsync()
+                        } catch (e: Exception) { b.text = "▶ Play recording"; Toast.makeText(this@LeadDetailActivity, "Recording could not play", Toast.LENGTH_SHORT).show() }
+                    }
+                }
+                cc.addView(b, lpMW(8, 0, this))
+            } else cc.addView(txt("No recording", 11f, C.HINT, MEDIUM).apply { setPadding(0, dp(5), 0, 0) })
+            box.addView(cc, lpMW(10, 0, this))
+        }
+        sheet("Call recordings", box).setOnDismissListener {
+            try { player?.stop(); player?.release() } catch (e: Exception) { }
+            player = null
         }
     }
 
