@@ -544,7 +544,7 @@ class WhatsAppChatActivity : RsbActivity() {
                            voice: Boolean = false, after: (() -> Unit)? = null) {
         val id = leadId
         if (id <= 0) { after?.invoke(); return }
-        val maxMb = if (kind == "image") 5 else 16
+        val maxMb = 100 // [v10.24] no small limit: bigger than WhatsApp allows -> the client gets a download link
         if (size > maxMb * 1048576L) { waToast("File is too big. Up to $maxMb MB can be sent."); after?.invoke(); return }
         showSending(when (kind) { "image" -> "Sending photo…"; "video" -> "Sending video…"; "audio" -> if (voice) "Sending voice message…" else "Sending audio…"; else -> "Sending document…" })
         lifecycleScope.launch {
