@@ -1,7 +1,20 @@
 package com.rsbrealestate.telecrm
 
+import android.Manifest
 import android.app.AlertDialog
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.tasks.await
+import java.io.File
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -30,6 +43,33 @@ class WhatsAppChatActivity : RsbActivity() {
     private var lastMsgCount = -1
     private var lastSig = ""
 
+    // [v10.22] attachments like normal WhatsApp: photo, camera, video, document, audio, voice note, location (no WhatsApp calling)
+    private var pickKind = "image"
+    private var shotUri: Uri? = null
+    private var recorder: android.media.MediaRecorder? = null
+    private var recFile: File? = null
+    private var recStart = 0L
+    private var player: android.media.MediaPlayer? = null
+    private var playingUrl = ""
+    private var sendingBar: TextView? = null
+
+    private val pickFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) sendUri(pickKind, uri)
+    }
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val u = shotUri
+        if (ok && u != null) sendUri("image", u)
+    }
+    private val camPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) openCamera() else waToast("Allow camera to take a photo")
+    }
+    private val micPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) recordVoice() else waToast("Allow microphone to record a voice message")
+    }
+    private val locPerm = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) sendLocation() else waToast("Allow location to share it")
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         session = SessionManager(this)
@@ -56,6 +96,14 @@ class WhatsAppChatActivity : RsbActivity() {
     override fun onResume() {
         super.onResume()
         if (::content.isInitialized && leadId > 0) startPolling()
+    }
+
+    override fun onDestroy() {
+        stopAudio()
+        recorder?.let { r -> try { r.stop() } catch (e: Exception) { }; try { r.release() } catch (e: Exception) { } }
+        recorder = null
+        recFile?.delete()
+        super.onDestroy()
     }
 
     // ---------------- Inbox ----------------
@@ -168,10 +216,17 @@ class WhatsAppChatActivity : RsbActivity() {
         msgScroll.addView(msgList)
         content.addView(msgScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
+        // [v10.22] "Sending photo..." line above the input bar
+        val sb = txt("", 12f, C.GREEN, BOLD, 1).apply {
+            setPadding(dp(16), dp(8), dp(16), dp(8)); setBackgroundColor(C.GREEN_BG); visibility = View.GONE
+        }
+        sendingBar = sb
+        content.addView(sb, lpMW(ctx = this))
+
         // Input bar
         val bar = hbox().apply { setPadding(dp(12), dp(8), dp(12), dp(14)) }
-        bar.addView(circleBtn(R.drawable.ic_add, Color.WHITE, C.NAVY, 46, 22, "Send project details").apply {
-            setOnClickListener { pickKit() }
+        bar.addView(circleBtn(R.drawable.ic_add, Color.WHITE, C.NAVY, 46, 22, "Attach photo, document, audio, location").apply {
+            setOnClickListener { attachMenu() }
         })
         val et = EditText(this).apply {
             hint = "Type a message"
@@ -279,6 +334,8 @@ class WhatsAppChatActivity : RsbActivity() {
             b.addView(txt("🚫 This message was deleted" + (if (m.optString("message_text").isNotEmpty()) "\n" + m.optString("deleted_note") else ""),
                 13f, if (out) Color.parseColor("#C9CEDD") else C.MUTED, MEDIUM).apply { setTypeface(typeface, android.graphics.Typeface.ITALIC) })
         } else {
+            val mu = m.optString("media_url")
+            if (mu.startsWith("https://")) b.addView(mediaView(m, mu, out))
             b.addView(txt(m.optString("message_text"), 14f, if (out) Color.WHITE else C.TEXT, REGULAR).apply {
                 setLineSpacing(0f, 1.12f)
                 if (m.optBoolean("can_delete")) {
@@ -354,6 +411,356 @@ class WhatsAppChatActivity : RsbActivity() {
                 sendMessage(JSONObject().put("send_mode", "project_kit").put("kit_id", kits.getJSONObject(which).optInt("id")))
             }
             .setNegativeButton("Cancel", null).show()
+    }
+
+    // ---------------- [v10.22] Attachments ----------------
+
+    private fun waToast(s: String) { Toast.makeText(this, s, Toast.LENGTH_LONG).show() }
+
+    private fun granted(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+    private fun attachMenu() {
+        if (leadId <= 0) return
+        val items = arrayOf("🖼️  Photo from gallery", "📷  Take photo", "🎬  Video", "📄  Document (PDF, Word, Excel)",
+            "🎵  Audio file", "🎤  Record voice message", "📍  My current location", "🏢  Project details (brochure link)")
+        AlertDialog.Builder(this).setTitle("Send")
+            .setItems(items) { _, w ->
+                when (w) {
+                    0 -> { pickKind = "image"; pickFile.launch("image/*") }
+                    1 -> if (granted(Manifest.permission.CAMERA)) openCamera() else camPerm.launch(Manifest.permission.CAMERA)
+                    2 -> { pickKind = "video"; pickFile.launch("video/*") }
+                    3 -> { pickKind = "document"; pickFile.launch("*/*") }
+                    4 -> { pickKind = "audio"; pickFile.launch("audio/*") }
+                    5 -> if (granted(Manifest.permission.RECORD_AUDIO)) recordVoice() else micPerm.launch(Manifest.permission.RECORD_AUDIO)
+                    6 -> if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) sendLocation() else locPerm.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    else -> pickKit()
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun showSending(t: String) { sendingBar?.apply { text = t; visibility = View.VISIBLE } }
+    private fun hideSending() { sendingBar?.visibility = View.GONE }
+
+    private fun openCamera() {
+        try {
+            val dir = File(cacheDir, "checkin").apply { mkdirs() }
+            val f = File(dir, "wa_" + System.currentTimeMillis() + ".jpg")
+            val u = FileProvider.getUriForFile(this, "$packageName.files", f)
+            shotUri = u
+            takePhoto.launch(u)
+        } catch (e: Exception) { waToast("Camera could not open") }
+    }
+
+    private fun fileName(uri: Uri): String {
+        var n = ""
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) n = c.getString(0) ?: ""
+            }
+        } catch (e: Exception) { }
+        if (n.isEmpty()) n = (uri.lastPathSegment ?: "").substringAfterLast('/')
+        if (!n.contains('.')) {
+            val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(contentResolver.getType(uri) ?: "") ?: ""
+            if (ext.isNotEmpty()) n = (if (n.isEmpty()) "file" else n) + "." + ext
+        }
+        return n
+    }
+
+    private fun fileSize(uri: Uri): Long {
+        var sz = -1L
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) sz = c.getLong(0)
+            }
+        } catch (e: Exception) { }
+        return sz
+    }
+
+    // photos go smaller (max 1600 px, upright) so they upload fast and stay under WhatsApp's 5 MB
+    private fun jpegBytes(uri: Uri): ByteArray? {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, o) }
+        if (o.outWidth <= 0 || o.outHeight <= 0) return null
+        var smp = 1
+        while (o.outWidth / (smp * 2) >= 1600 || o.outHeight / (smp * 2) >= 1600) smp *= 2
+        var bmp = contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = smp })
+        } ?: return null
+        val rot = try {
+            contentResolver.openInputStream(uri)?.use {
+                when (android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1)) {
+                    6 -> 90f; 3 -> 180f; 8 -> 270f; else -> 0f
+                }
+            } ?: 0f
+        } catch (e: Exception) { 0f }
+        if (rot != 0f) {
+            val mx = android.graphics.Matrix().apply { postRotate(rot) }
+            bmp = android.graphics.Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, mx, true)
+        }
+        val out = java.io.ByteArrayOutputStream()
+        bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+        return out.toByteArray()
+    }
+
+    private fun askCaption(done: (String) -> Unit) {
+        val et = EditText(this).apply {
+            hint = "Caption (optional)"; setPadding(dp(20), dp(14), dp(20), dp(14))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        AlertDialog.Builder(this).setTitle("Add a caption").setView(et)
+            .setPositiveButton("Send") { _, _ -> done(et.text.toString().trim()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun sendUri(kind: String, uri: Uri) {
+        if (leadId <= 0) return
+        val name = fileName(uri)
+        if (kind == "image") {
+            askCaption { cap ->
+                lifecycleScope.launch {
+                    showSending("Preparing photo…")
+                    val bytes = withContext(Dispatchers.IO) { try { jpegBytes(uri) } catch (e: Throwable) { null } }
+                    if (bytes == null) { hideSending(); waToast("This photo could not be read"); return@launch }
+                    val nm = name.substringBeforeLast('.').ifEmpty { "photo" } + ".jpg"
+                    sendStream("image", nm, bytes.size.toLong(), { java.io.ByteArrayInputStream(bytes) }, cap)
+                }
+            }
+            return
+        }
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val okExt = when (kind) {
+            "document" -> listOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv")
+            "audio" -> listOf("mp3", "m4a", "aac", "amr", "ogg", "opus")
+            else -> listOf("mp4", "3gp")
+        }
+        if (ext !in okExt) { waToast("This file type cannot be sent on WhatsApp. Allowed: " + okExt.joinToString(", ")); return }
+        val size = fileSize(uri)
+        val go: (String) -> Unit = { cap -> sendStream(kind, name, size, { contentResolver.openInputStream(uri) }, cap) }
+        if (kind == "audio") go("") else askCaption(go)
+    }
+
+    private fun sendStream(kind: String, name: String, size: Long, open: () -> java.io.InputStream?, caption: String,
+                           voice: Boolean = false, after: (() -> Unit)? = null) {
+        val id = leadId
+        if (id <= 0) { after?.invoke(); return }
+        val maxMb = if (kind == "image") 5 else 16
+        if (size > maxMb * 1048576L) { waToast("File is too big. Up to $maxMb MB can be sent."); after?.invoke(); return }
+        showSending(when (kind) { "image" -> "Sending photo…"; "video" -> "Sending video…"; "audio" -> if (voice) "Sending voice message…" else "Sending audio…"; else -> "Sending document…" })
+        lifecycleScope.launch {
+            val f = JSONObject().put("wa_action", "send_wa_media").put("lead_id", id).put("kind", kind)
+                .put("caption", caption).put("file_name", name)
+            if (voice) f.put("voice", 1)
+            val res = postMedia(f, open)
+            hideSending()
+            after?.invoke()
+            if (res.optString("status") != "success") waToast(res.optString("message", "Not sent"))
+            lastMsgCount = -1
+            loadChat()
+        }
+    }
+
+    // The file is streamed as base64 inside the JSON (no copy of a big file in memory). Signed sign-in token as usual.
+    private suspend fun postMedia(fields: JSONObject, open: () -> java.io.InputStream?): JSONObject = withContext(Dispatchers.IO) {
+        try {
+            val tk = session.getToken()
+            if (tk.isNotEmpty()) fields.put("app_token", tk)
+            val conn = (java.net.URL(ApiClient.WA_API_URL).openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+                connectTimeout = 20000
+                readTimeout = 150000
+                setChunkedStreamingMode(64 * 1024)
+            }
+            val ins = open() ?: return@withContext JSONObject().put("status", "error").put("message", "The file could not be read")
+            conn.outputStream.use { os ->
+                val head = fields.toString()
+                os.write(head.substring(0, head.length - 1).toByteArray(Charsets.UTF_8))
+                os.write(",\"file_b64\":\"".toByteArray(Charsets.UTF_8))
+                ins.use { i ->
+                    val b64 = android.util.Base64OutputStream(KeepOpen(os), android.util.Base64.NO_WRAP)
+                    i.copyTo(b64, 32 * 1024)
+                    b64.close()
+                }
+                os.write("\"}".toByteArray(Charsets.UTF_8))
+            }
+            val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.use { it.readText() } ?: "{}"
+            conn.disconnect()
+            try { JSONObject(text.trim().ifEmpty { "{}" }) } catch (e: Exception) {
+                JSONObject().put("status", "error").put("message", "The file is too big for the server. Try a smaller file.")
+            }
+        } catch (e: Exception) {
+            JSONObject().put("status", "error").put("message", "Upload failed. Please check the internet and try again.")
+        }
+    }
+
+    private class KeepOpen(val o: java.io.OutputStream) : java.io.OutputStream() {
+        override fun write(b: Int) = o.write(b)
+        override fun write(b: ByteArray, off: Int, len: Int) = o.write(b, off, len)
+        override fun flush() = o.flush()
+        override fun close() { o.flush() }
+    }
+
+    private fun recordVoice() {
+        if (recorder != null) return
+        val f = File(cacheDir, "wa_voice_" + System.currentTimeMillis() + ".m4a")
+        val r = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(this)
+                else @Suppress("DEPRECATION") android.media.MediaRecorder()
+        try {
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            r.setAudioEncodingBitRate(64000)
+            r.setAudioSamplingRate(44100)
+            r.setOutputFile(f.absolutePath)
+            r.prepare()
+            r.start()
+        } catch (e: Exception) {
+            try { r.release() } catch (x: Exception) { }
+            waToast("Microphone is busy. Please try again.")
+            return
+        }
+        stopAudio()
+        recorder = r
+        recFile = f
+        recStart = System.currentTimeMillis()
+        val tv = txt("🔴  Recording 0:00", 17f, C.TEXT, BOLD).apply { setPadding(dp(24), dp(22), dp(24), dp(6)) }
+        var tick: Job? = null
+        val dlg = AlertDialog.Builder(this).setTitle("Voice message").setView(tv).setCancelable(false)
+            .setPositiveButton("Send") { _, _ -> tick?.cancel(); stopVoice(true) }
+            .setNegativeButton("Cancel") { _, _ -> tick?.cancel(); stopVoice(false) }
+            .show()
+        tick = lifecycleScope.launch {
+            while (isActive) {
+                val sec = ((System.currentTimeMillis() - recStart) / 1000).toInt()
+                tv.text = String.format("🔴  Recording %d:%02d", sec / 60, sec % 60)
+                if (sec >= 300) { dlg.dismiss(); stopVoice(true); break }
+                delay(500)
+            }
+        }
+    }
+
+    private fun stopVoice(send: Boolean) {
+        val r = recorder ?: return
+        recorder = null
+        val ms = System.currentTimeMillis() - recStart
+        val ok = try { r.stop(); true } catch (e: Exception) { false }
+        try { r.release() } catch (e: Exception) { }
+        val f = recFile ?: return
+        recFile = null
+        if (!send || !ok || ms < 1000) {
+            f.delete()
+            if (send) waToast("Voice message is too short")
+            return
+        }
+        sendStream("audio", "voice_" + System.currentTimeMillis() + ".m4a", f.length(), { f.inputStream() }, "", voice = true) { f.delete() }
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun sendLocation() {
+        val id = leadId
+        if (id <= 0) return
+        showSending("Finding your location…")
+        lifecycleScope.launch {
+            val fused = LocationServices.getFusedLocationProviderClient(this@WhatsAppChatActivity)
+            val cts = CancellationTokenSource()
+            var l = try {
+                withTimeoutOrNull(20000) { fused.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token).await() }
+            } catch (e: Exception) { null }
+            if (l == null) {
+                cts.cancel()
+                l = try { fused.lastLocation.await() } catch (e: Exception) { null }
+            }
+            hideSending()
+            val loc = l
+            if (loc == null) { waToast("Location not found. Turn on GPS and try again."); return@launch }
+            val et = EditText(this@WhatsAppChatActivity).apply {
+                hint = "Place name (optional), e.g. Site office"; setPadding(dp(20), dp(14), dp(20), dp(14))
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            }
+            AlertDialog.Builder(this@WhatsAppChatActivity).setTitle("Send your current location?")
+                .setMessage("Accuracy about " + loc.accuracy.toInt() + " m")
+                .setView(et)
+                .setPositiveButton("Send") { _, _ ->
+                    lifecycleScope.launch {
+                        showSending("Sending location…")
+                        val res = ApiClient.postJson(ApiClient.WA_API_URL, JSONObject().put("wa_action", "send_wa_media").put("lead_id", id)
+                            .put("kind", "location").put("lat", loc.latitude).put("lng", loc.longitude).put("loc_name", et.text.toString().trim()))
+                        hideSending()
+                        if (res.optString("status") != "success") waToast(res.optString("message", "Not sent"))
+                        lastMsgCount = -1
+                        loadChat()
+                    }
+                }
+                .setNegativeButton("Cancel", null).show()
+        }
+    }
+
+    private fun openUrl(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { waToast("No app found to open this") }
+    }
+
+    private fun mediaView(m: JSONObject, url: String, out: Boolean): View {
+        val type = m.optString("msg_type")
+        val fg = if (out) Color.WHITE else C.TEXT
+        val chipBg = if (out) Color.parseColor("#2C3866") else Color.parseColor("#F1F3F8")
+        val isImg = type == "image" || type == "sticker" ||
+            (type != "document" && Regex("\\.(jpe?g|png|webp|gif)(&|$)", RegexOption.IGNORE_CASE).containsMatchIn(url))
+        if (isImg) {
+            val iv = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = roundBg(chipBg, 14)
+                clipToOutline = true
+                setOnClickListener { openUrl(url) }
+            }
+            iv.layoutParams = LinearLayout.LayoutParams(dp(220), dp(200)).apply { bottomMargin = dp(6) }
+            Photos.load(lifecycleScope, url, iv)
+            return iv
+        }
+        val isLoc = type == "location" || url.contains("maps.google.com/?q=")
+        val isAudio = type == "audio" || Regex("\\.(ogg|opus|mp3|m4a|aac|amr)(&|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)
+        val isVideo = type == "video" || Regex("\\.(mp4|3gp)(&|$)", RegexOption.IGNORE_CASE).containsMatchIn(url)
+        val label = when {
+            isLoc -> "📍  Open location in Google Maps"
+            isAudio -> if (playingUrl == url) "■  Stop" else "▶  Play audio"
+            isVideo -> "🎬  Play video"
+            else -> "📄  " + m.optString("media_filename").ifEmpty { "Document" } + "  •  Open"
+        }
+        val chip = txt(label, 13f, fg, BOLD, 2).apply {
+            background = roundBg(chipBg, 14)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        chip.setOnClickListener { if (isAudio) playAudio(url, chip) else openUrl(url) }
+        chip.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(6) }
+        return chip
+    }
+
+    private fun playAudio(url: String, btn: TextView) {
+        if (playingUrl == url) { stopAudio(); btn.text = "▶  Play audio"; return }
+        stopAudio()
+        btn.text = "⏳  Loading…"
+        val p = android.media.MediaPlayer()
+        player = p
+        playingUrl = url
+        try {
+            p.setAudioAttributes(android.media.AudioAttributes.Builder()
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA).build())
+            p.setDataSource(url)
+            p.setOnPreparedListener { it.start(); btn.text = "■  Stop" }
+            p.setOnCompletionListener { stopAudio(); btn.text = "▶  Play audio" }
+            p.setOnErrorListener { _, _, _ -> stopAudio(); btn.text = "▶  Play audio"; waToast("This audio cannot be played"); true }
+            p.prepareAsync()
+        } catch (e: Exception) { stopAudio(); btn.text = "▶  Play audio" }
+    }
+
+    private fun stopAudio() {
+        try { player?.release() } catch (e: Exception) { }
+        player = null
+        playingUrl = ""
     }
 
     private fun sendMessage(extra: JSONObject) {
