@@ -1082,10 +1082,8 @@ class WhatsAppChatActivity : RsbActivity() {
     }
 }
 
-/**
- * [v10.25] Photo editor before sending, like WhatsApp: crop, rotate, draw, text, undo.
- * Works on a copy of the photo in memory; nothing is saved on the phone.
- */
+// v10.25: photo editor before sending, like WhatsApp: crop, rotate, draw, text, undo.
+// Works on a copy of the photo in memory; nothing is saved on the phone.
 class RsbPhotoEditView(ctx: android.content.Context, start: android.graphics.Bitmap) : View(ctx) {
     var bmp: android.graphics.Bitmap = start.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
     var mode = ""            // "", "draw", "crop", "text"
